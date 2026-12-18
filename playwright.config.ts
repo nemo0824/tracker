@@ -24,6 +24,9 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   reporter: 'list',
+  // 테스트 하나가 여러 화면을 도는 긴 흐름이고 next dev 는 화면마다 처음에 컴파일한다.
+  // 기본 30초는 로컬(맥)에서도 26초로 빠듯하고 CI(느린 러너)에서는 넘는다 → 90초
+  timeout: 90_000,
   // next dev 는 화면을 처음 열 때 컴파일한다 → 첫 이동이 기본 5초를 넘길 수 있다
   expect: {timeout: 15_000},
   use: {
