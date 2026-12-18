@@ -7,6 +7,7 @@ import {sites, utmPresets} from '@/db/schema';
 import {toStoredConfig} from './report/channels';
 
 import type {ReportSetting} from './report/channels';
+import type {ReportFrequency} from './report/period';
 import type {Db} from '@/db';
 
 /** 가입 직후 만들어 두는 기본 채널 */
@@ -80,6 +81,15 @@ export async function setReportSetting(
         : {reportChannel: null, reportConfig: null, reportLastSentAt: null}
     )
     .where(eq(sites.ownerId, ownerId));
+}
+
+/** 정기 리포트 주기. 마지막 발송 시각은 그대로 둔다 → 바꾼 주기의 "이번 주기에 이미 보냈나" 로 판단 */
+export async function setReportFrequency(
+  db: Db,
+  ownerId: string,
+  frequency: ReportFrequency
+): Promise<void> {
+  await db.update(sites).set({reportFrequency: frequency}).where(eq(sites.ownerId, ownerId));
 }
 
 /** 전환으로 셀 이벤트 이름 목록을 통째로 바꾼다 */

@@ -3,6 +3,7 @@ import {getDb} from '@/db';
 import {getInstallStatus} from '@/server/funnel';
 import {describeSetting, parseStoredSetting} from '@/server/report/channels';
 import {deliverableAddress, mailConfigured} from '@/server/report/mail';
+import {isReportFrequency} from '@/server/report/period';
 import {requireSite} from '@/server/session';
 import {listPresets} from '@/server/sites';
 import {getPublicBaseUrl} from '@/server/urls';
@@ -36,6 +37,7 @@ export default async function SettingsPage() {
             }
           : null
       }
+      reportFrequency={isReportFrequency(site.reportFrequency) ? site.reportFrequency : 'weekly'}
       mail={{available: mailConfigured(), address: mailAddress}}
       install={{
         lastReceivedAt: install.lastReceivedAt?.toISOString() ?? null,

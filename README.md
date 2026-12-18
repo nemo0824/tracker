@@ -65,7 +65,7 @@ PGlite 는 한 프로세스만 열 수 있어서, `pnpm db:migrate` 는 개발 �
 | `CLICK_HASH_SALT`                           | 같은 사람 클릭을 묶는 해시에 섞는 값. IP 원문은 저장하지 않는다                                                       |
 | `GOOGLE_CLIENT_ID` · `GOOGLE_CLIENT_SECRET` | 구글 로그인. 둘 다 있어야 버튼이 보인다                                                                               |
 | `SUPER_ADMIN_ID` · `SUPER_ADMIN_PASSWORD`   | 슈퍼어드민 아이디와 첫 비밀번호. **운영에선 길고 추측 어려운 값**                                                     |
-| `CRON_SECRET`                               | 주간 리포트 예약 호출 키. `openssl rand -base64 32`. 비우면 예약 발송이 꺼진다                                        |
+| `CRON_SECRET`                               | 정기 리포트 예약 호출 키. `openssl rand -base64 32`. 비우면 예약 발송이 꺼진다                                        |
 | `RETENTION_MONTHS`                          | 방문·이벤트·클릭 보관 개월 수(1~120). 기본 14                                                                         |
 | `MIGRATIONS_DIR`                            | 운영 마이그레이션 SQL 폴더. 기본 `./drizzle`(배포 묶음에 들어 있음)                                                   |
 | `SMTP_URL` · `REPORT_MAIL_FROM`             | 리포트 메일(선택). SMTP 주소(`smtps://아이디:비밀번호@호스트:465`)와 보내는 주소. 둘 다 있어야 「메일」 채널이 켜진다 |
@@ -182,16 +182,31 @@ SDK 는 페이지를 떠나거나 탭을 숨길 때마다 "지난번 보낸 뒤�
 - **CSV**: 캠페인 목록(`/api/export/campaigns`)·캠페인 링크 표(`/api/export/campaigns/{id}`). 엑셀용 BOM,
   `=`·`+`·`-`·`@` 로 시작하는 칸은 앞에 `'` 를 붙여 수식으로 실행되지 않게 한다.
 
-## 주간 리포트
+## 정기 리포트 (매일 · 매주 · 매월)
+
+설정 → 정기 리포트의 **보내는 주기**에서 고른다(기본 매주). 보내는 시각은 오전 9시(한국) 고정.
+
+| 주기 | 보내는 날 | 담는 기간          |
+| ---- | --------- | ------------------ |
+| 매일 | 날마다    | 어제 하루          |
+| 매주 | 월요일    | 지난 7일(어제까지) |
+| 매월 | 1일       | 지난달 1일~말일    |
+
+- **처음 저장하면 다음 주기 첫날부터** 보낸다(수요일에 매주를 고르면 다음 월요일). 바로 보려면 「지금 시험 발송」 — 고른 주기의 기간으로 보낸다.
+- 서버가 꺼져 그날을 놓쳤으면 같은 주기 안의 다음 실행에서 따라잡는다. 같은 주기에 두 번은 보내지 않는다(`src/server/report/period.ts`).
+- 주기를 바꿔도 마지막 발송 시각은 그대로라, 바꾼 주기에서 "이번 주기에 이미 보냈나" 로 판단한다.
 
 회원마다 설정 → 정기 리포트에서 **자기 Slack 웹훅** 또는 **자기 텔레그램 봇 토큰 + 채팅 ID** 를 넣거나, **메일**(입력 없음 — 로그인 구글 메일로)을 고른다.
 Slack·텔레그램은 서버 공용 키가 없고, 메일만 서버의 SMTP 설정 하나를 같이 쓴다.
 
-- 내용: 지난 7일(어제까지, 한국 시간) 클릭·고유 클릭·방문·전환 + 캠페인 상위 5개 + 앱 주소.
+- 내용: 고른 주기의 기간(위 표, 한국 날짜) 클릭·방문·전환 + 캠페인 상위 5개 + 관리 화면 주소(로그인 필요).
+- **채널을 여럿이 볼 때**: 캠페인 화면 → 공유로 링크를 만들어 둔 캠페인은 줄 바로 아래 `보기: <앱>/share/<토큰>` 이 붙어 동료가 로그인 없이 본다.
+  리포트가 공유 링크를 새로 만들지는 않는다(무엇을 밖에 보일지는 주인이 정함). 끊으면 다음 리포트부터 빠지고, 이미 보낸 메시지의 주소는 404 가 된다.
 - 보내는 곳은 고정: Slack 은 `https://hooks.slack.com/services/…` 형식만, 텔레그램은 `api.telegram.org` 만(다른 주소로 요청을 보내게 하지 못함).
   실패하면 상태 코드만 화면에 보이고 상대 응답 본문은 옮기지 않는다. 시험 발송은 회원당 분 3회.
-- **예약 발송**: `POST /api/cron/weekly-report` 에 `Authorization: Bearer $CRON_SECRET`. 6일 안에 이미 보낸 사이트는 건너뛰고,
-  성공한 사이트만 발송 시각을 남긴다(실패하면 다음 호출에서 다시 시도). VM 에선 `tracker-weekly-report.timer` 가 월 09:00 KST 에 `deploy/run-cron.sh weekly-report` 로 부른다(키는 명령줄이 아니라 표준입력으로 넘김).
+- **예약 발송**: `POST /api/cron/weekly-report` 에 `Authorization: Bearer $CRON_SECRET`. 주기상 오늘 보낼 사이트만 보내고,
+  성공한 사이트만 발송 시각을 남긴다(실패하면 다음 호출에서 다시 시도). VM 에선 `tracker-weekly-report.timer` 가 **매일** 09:00 KST 에 `deploy/run-cron.sh weekly-report` 로 부른다(키는 명령줄이 아니라 표준입력으로 넘김).
+  이름의 `weekly` 는 처음 만들 때 것 그대로다(VM 유닛·경로를 옮기지 않으려고). 타이머 파일은 배포(`deploy.sh`) 때 다시 설치되고 `daemon-reload` 된다.
 
   ```sh
   curl -fsS -X POST -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/cron/weekly-report
@@ -265,7 +280,7 @@ Slack·텔레그램은 서버 공용 키가 없고, 메일만 서버의 SMTP 설
 ```
 인터넷 ─443─> Caddy (HTTPS 자동) ─> Next standalone 서버 (127.0.0.1:3000, systemd: tracker)
                                         └─> Postgres (127.0.0.1:5432)
-systemd 타이머: 주간 리포트(월 09:00 KST) · DB 백업(매일 04:00 KST) · 보관 기간 정리(매일 04:30 KST) · 장애 확인(5분마다)
+systemd 타이머: 정기 리포트(매일 09:00 KST, 사이트별 주기는 앱이 판단) · DB 백업(매일 04:00 KST) · 보관 기간 정리(매일 04:30 KST) · 장애 확인(5분마다)
 ```
 
 - 메모리 1GB VM 기준 실측(로컬): 앱 약 210MB, Postgres 약 45MB. 스왑 2GB 를 안전장치로 둔다.
@@ -287,6 +302,9 @@ systemd 타이머: 주간 리포트(월 09:00 KST) · DB 백업(매일 04:00 KST
    - DNS: 도메인의 A 레코드 → VM 공인 IP
    - `sudo -e /etc/tracker/tracker.env` 로 `GOOGLE_CLIENT_ID/SECRET`(**운영용 키 새로**, 리디렉션 URI `https://<도메인>/api/auth/callback/google`),
      `SUPER_ADMIN_ID` · `SUPER_ADMIN_PASSWORD`(**길고 추측 어려운 값, 로컬 값 재사용 금지**) 채우기
+     또는 맥에서 `SSH_KEY=<키> scripts/set-prod-secrets.sh ubuntu@<IP>`: 값을 화면에 안 보이게 입력받아 넣고 재시작·상태 확인까지 한다.
+     입력 칸 대신 파일로: `.env.prod-input` 에 `KEY=값` 으로 적고 `SECRETS_FILE=.env.prod-input` 을 앞에 붙이면 읽은 뒤 그 파일을 지운다
+     (공백·따옴표·역슬래시·$·백틱은 systemd 가 다르게 읽어서 거절)
    - (선택) 백업을 서버 밖으로: `sudo -u postgres rclone config` 로 대상을 만들고 `/etc/tracker/backup.env` 의 `BACKUP_REMOTE` 채우기
    - 장애 알림 받을 곳: `sudo -e /etc/tracker/alert.env` (아래 「장애 알림」)
 
@@ -336,7 +354,7 @@ systemd 타이머: 주간 리포트(월 09:00 KST) · DB 백업(매일 04:00 KST
 
 - 고쳐지면 다음 회차에 `✅ 복구: …` 가 간다. 알림 보내기가 실패하면 상태를 저장하지 않아 5분 뒤 다시 보낸다.
 - 설치 직후 아직 백업이 없을 때는 처음 확인한 뒤 26시간이 지나야 「백업 없음」 장애가 된다.
-- 받을 곳: `/etc/tracker/alert.env` 에 `ALERT_SLACK_WEBHOOK_URL` 또는 `ALERT_TELEGRAM_BOT_TOKEN` + `ALERT_TELEGRAM_CHAT_ID`(만드는 법은 「주간 리포트」 의 Slack·텔레그램 절과 같다).
+- 받을 곳: `/etc/tracker/alert.env` 에 `ALERT_SLACK_WEBHOOK_URL` 또는 `ALERT_TELEGRAM_BOT_TOKEN` + `ALERT_TELEGRAM_CHAT_ID`(만드는 법은 「정기 리포트」 의 Slack·텔레그램 절과 같다).
   둘 다 비면 알림 없이 `journalctl -u tracker-health` 에만 남는다. 회원 리포트 채널과는 별개(관리자용).
 - 주소·토큰은 명령줄이 아니라 표준입력으로 curl 에 넘긴다(`ps` 에 안 보임). 상태 파일은 `/var/lib/tracker-health/`.
 - `/api/health` 는 로그인 없이 열려 있지만 `{ok, db}` 만 돌려주고 오류 내용은 내보내지 않는다.
@@ -350,7 +368,7 @@ systemd 타이머: 주간 리포트(월 09:00 KST) · DB 백업(매일 04:00 KST
 | 타이머 확인             | `systemctl list-timers 'tracker-*'`                                                                                                      |
 | 상태 보기               | `curl -s localhost:3000/api/health` · 장애 확인 지금 돌리기 `sudo systemctl start tracker-health` (결과 `journalctl -u tracker-health`)  |
 | 알림 시험               | `sudo systemctl stop tracker` → `sudo systemctl start tracker-health`(장애 알림) → `sudo systemctl start tracker` → 다시 실행(복구 알림) |
-| 리포트 지금 보내기      | `sudo systemctl start tracker-weekly-report` (6일 안에 보낸 사이트는 건너뜀)                                                             |
+| 리포트 지금 보내기      | `sudo systemctl start tracker-weekly-report` (주기상 오늘 보낼 사이트만, 이번 주기에 보낸 곳은 건너뜀)                                   |
 | 오래된 기록 지금 지우기 | `sudo systemctl start tracker-retention` (결과는 `journalctl -u tracker-retention`)                                                      |
 | 백업 지금 하기          | `sudo systemctl start tracker-backup` → `/var/backups/tracker/tracker-<시각>.dump` (7일 보관)                                            |
 | 백업 되살리기           | `sudo systemctl stop tracker && sudo -u postgres pg_restore --clean --if-exists -d tracker <파일> && sudo systemctl start tracker`       |
@@ -365,27 +383,27 @@ E2E_DATABASE_URL=postgres://tracker:local@localhost:55432/tracker pnpm test:e2e 
 
 ## 폴더
 
-| 위치                            | 내용                                                                                                                                                                                                                                                                                                                                                                                                |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/app/(app)/`                | 로그인 후 화면: 캠페인 목록·상세·만들기, 방문 분석(`/analytics`), 설정, 회원 관리(`/admin`)                                                                                                                                                                                                                                                                                                         |
-| `src/app/login` · `pending`     | 로그인(구글·관리자), 승인 대기 화면                                                                                                                                                                                                                                                                                                                                                                 |
-| `src/app/r/[code]`              | 짧은 링크 이동                                                                                                                                                                                                                                                                                                                                                                                      |
-| `src/app/share/[token]`         | 로그인 없이 보는 공유 리포트                                                                                                                                                                                                                                                                                                                                                                        |
-| `src/app/api/export`            | CSV 내려받기 (캠페인 목록·캠페인 링크 표)                                                                                                                                                                                                                                                                                                                                                           |
-| `src/app/api/cron`              | 주간 리포트·보관 기간 정리 예약 실행 (`CRON_SECRET`)                                                                                                                                                                                                                                                                                                                                                |
-| `src/app/api/collect`           | SDK 수집 받기                                                                                                                                                                                                                                                                                                                                                                                       |
-| `src/app/api/health`            | 상태 확인 (앱 + DB). 장애 확인 타이머·배포 후 확인이 부른다                                                                                                                                                                                                                                                                                                                                         |
-| `public/sdk.js`                 | 사이트에 붙이는 SDK 빌드 복사본                                                                                                                                                                                                                                                                                                                                                                     |
-| `src/app/api/auth`              | better-auth 엔드포인트                                                                                                                                                                                                                                                                                                                                                                              |
-| `src/server/`                   | 서버 로직. `auth`(로그인) `members`(승인·정지·관리자 계정) `session` `campaigns` `sites` `actions`(서버 액션) `redirect/`(클릭 판정·기록) `collect/`(수집 검증·저장) `funnel`(방문·전환 집계) `analytics`(방문 분석) `insights`(전환 경로·이벤트·페이지별 읽은 정도) `retention`(보관 기간 정리) `share`(공유 토큰) `chartNotes`(그래프 메모) `csv` `report/`(Slack·텔레그램·메일 발송·주간 리포트) |
-| `src/db/`                       | Drizzle 스키마와 연결. 마이그레이션은 `drizzle/`                                                                                                                                                                                                                                                                                                                                                    |
-| `src/components/`               | 화면 부품 (`auth` `app` `campaigns` `analytics` `settings` `admin`)                                                                                                                                                                                                                                                                                                                                 |
-| `deploy/`                       | VM 준비(`setup-vm.sh`)·배포(`deploy.sh`)·백업·예약 작업 호출(`run-cron.sh`)·장애 확인(`health-check.sh`) 스크립트, systemd 유닛, Caddyfile, Postgres 설정, env 틀                                                                                                                                                                                                                                   |
-| `scripts/package-standalone.sh` | 운영 빌드에 `public/`·`.next/static`·`drizzle/` 를 채워 `dist/tracker.tgz` 로 묶기                                                                                                                                                                                                                                                                                                                  |
-| `scripts/sync-sdk.mjs`          | `pnpm sdk:sync`: tracker-sdk 빌드 → `public/sdk.js` (프로토콜 확인·머리말)                                                                                                                                                                                                                                                                                                                          |
-| `docs/ga4-comparison.md`        | GA4 와 1주 숫자 비교 절차·정의 대조표                                                                                                                                                                                                                                                                                                                                                               |
-| `e2e/`                          | Playwright: 가입 → 승인 → 링크 → 클릭 → 정지, 실제 SDK 로 클릭 → 방문 → 전환 → 방문 분석·메모·CSV·공유(끊으면 404)                                                                                                                                                                                                                                                                                  |
-| `.github/workflows/`            | CI(`ci.yml`, 푸시·PR 마다 검사) · 배포(`deploy.yml`, 직접 실행)                                                                                                                                                                                                                                                                                                                                     |
+| 위치                            | 내용                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/app/(app)/`                | 로그인 후 화면: 캠페인 목록·상세·만들기, 방문 분석(`/analytics`), 설정, 회원 관리(`/admin`)                                                                                                                                                                                                                                                                                                                                  |
+| `src/app/login` · `pending`     | 로그인(구글·관리자), 승인 대기 화면                                                                                                                                                                                                                                                                                                                                                                                          |
+| `src/app/r/[code]`              | 짧은 링크 이동                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `src/app/share/[token]`         | 로그인 없이 보는 공유 리포트                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `src/app/api/export`            | CSV 내려받기 (캠페인 목록·캠페인 링크 표)                                                                                                                                                                                                                                                                                                                                                                                    |
+| `src/app/api/cron`              | 정기 리포트·보관 기간 정리 예약 실행 (`CRON_SECRET`)                                                                                                                                                                                                                                                                                                                                                                         |
+| `src/app/api/collect`           | SDK 수집 받기                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `src/app/api/health`            | 상태 확인 (앱 + DB). 장애 확인 타이머·배포 후 확인이 부른다                                                                                                                                                                                                                                                                                                                                                                  |
+| `public/sdk.js`                 | 사이트에 붙이는 SDK 빌드 복사본                                                                                                                                                                                                                                                                                                                                                                                              |
+| `src/app/api/auth`              | better-auth 엔드포인트                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `src/server/`                   | 서버 로직. `auth`(로그인) `members`(승인·정지·관리자 계정) `session` `campaigns` `sites` `actions`(서버 액션) `redirect/`(클릭 판정·기록) `collect/`(수집 검증·저장) `funnel`(방문·전환 집계) `analytics`(방문 분석) `insights`(전환 경로·이벤트·페이지별 읽은 정도) `retention`(보관 기간 정리) `share`(공유 토큰) `chartNotes`(그래프 메모) `csv` `report/`(Slack·텔레그램·메일 발송·정기 리포트, `period` 주기 날짜 계산) |
+| `src/db/`                       | Drizzle 스키마와 연결. 마이그레이션은 `drizzle/`                                                                                                                                                                                                                                                                                                                                                                             |
+| `src/components/`               | 화면 부품 (`auth` `app` `campaigns` `analytics` `settings` `admin`)                                                                                                                                                                                                                                                                                                                                                          |
+| `deploy/`                       | VM 준비(`setup-vm.sh`)·배포(`deploy.sh`)·백업·예약 작업 호출(`run-cron.sh`)·장애 확인(`health-check.sh`) 스크립트, systemd 유닛, Caddyfile, Postgres 설정, env 틀                                                                                                                                                                                                                                                            |
+| `scripts/package-standalone.sh` | 운영 빌드에 `public/`·`.next/static`·`drizzle/` 를 채워 `dist/tracker.tgz` 로 묶기                                                                                                                                                                                                                                                                                                                                           |
+| `scripts/sync-sdk.mjs`          | `pnpm sdk:sync`: tracker-sdk 빌드 → `public/sdk.js` (프로토콜 확인·머리말)                                                                                                                                                                                                                                                                                                                                                   |
+| `docs/ga4-comparison.md`        | GA4 와 1주 숫자 비교 절차·정의 대조표                                                                                                                                                                                                                                                                                                                                                                                        |
+| `e2e/`                          | Playwright: 가입 → 승인 → 링크 → 클릭 → 정지, 실제 SDK 로 클릭 → 방문 → 전환 → 방문 분석·메모·CSV·공유(끊으면 404)                                                                                                                                                                                                                                                                                                           |
+| `.github/workflows/`            | CI(`ci.yml`, 푸시·PR 마다 검사) · 배포(`deploy.yml`, 직접 실행)                                                                                                                                                                                                                                                                                                                                                              |
 
 ## 기술 스택
 

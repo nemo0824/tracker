@@ -18,13 +18,15 @@ import {
 import {createMailer, deliverableAddress} from '../report/mail';
 import {formatWeeklyReport, runWeeklyReports, weeklyNumbers} from '../report/weekly';
 import {createShareLink, getShareToken, resolveShareToken, revokeShareLink} from '../share';
-import {setReportSetting} from '../sites';
+import {setReportFrequency, setReportSetting} from '../sites';
 
 import type {Fetcher} from '../report/channels';
 import type {MailMessage, Mailer} from '../report/mail';
 import type {Db} from '@/db';
 
 const NOW = new Date('2026-12-17T03:00:00Z'); // 목요일 12:00 KST
+/** 예약 실행은 매일 09:00 에 돌고, 처음 받는 사이트는 주기 첫날(주간 = 월요일)에 보낸다 */
+const MONDAY = new Date('2026-12-21T00:30:00Z'); // 월요일 09:30 KST
 const SLACK = 'https://hooks.slack.com/services/T000/B000/abcdefghijklmnop';
 const TG_TOKEN = '123456789:TEST_ONLY_fake_bot_token_0000000000';
 
@@ -270,7 +272,33 @@ describe('DB 기능', () => {
       const text = formatWeeklyReport('내 사이트', numbers, 'https://t.example');
       expect(text).toContain('12/10 ~ 12/16');
       expect(text).toContain('• 1편 — 클릭 2 · 방문 0 · 전환 0');
-      expect(text).toContain('https://t.example/campaigns');
+      expect(text).toContain('관리 화면(로그인 필요): https://t.example/campaigns');
+      // 공유 링크가 없으면 만드는 곳을 알려 준다
+      expect(text).toContain('캠페인 화면 → 공유');
+      expect(text).not.toContain('/share/');
+    });
+
+    it('공유 링크를 만든 캠페인은 로그인 없이 보는 주소가 바로 아래 붙는다', async () => {
+      await click(new Date('2026-12-16T05:00:00Z'));
+      const token = await createShareLink(db, siteId, campaignId);
+      const text = formatWeeklyReport(
+        '내 사이트',
+        await weeklyNumbers(db, siteId, NOW),
+        'https://t.example'
+      );
+      expect(text).toContain(
+        `• 1편 — 클릭 1 · 방문 0 · 전환 0\n  보기: https://t.example/share/${token}`
+      );
+      expect(text).not.toContain('캠페인 화면 → 공유');
+
+      // 끊으면 다음 리포트에서 빠진다
+      await revokeShareLink(db, siteId, campaignId);
+      const after = formatWeeklyReport(
+        '내 사이트',
+        await weeklyNumbers(db, siteId, NOW),
+        'https://t.example'
+      );
+      expect(after).not.toContain('/share/');
     });
 
     it('예약 실행: 승인된 회원만, 같은 주에 두 번 안 보냄, 실패하면 시각을 안 남김', async () => {
@@ -279,13 +307,15 @@ describe('DB 기능', () => {
       await setReportSetting(db, 'user-2', {channel: 'slack', webhookUrl: SLACK});
       const fake = vi.fn<Fetcher>(async () => new Response('ok'));
 
-      expect(await runWeeklyReports(db, NOW, 'https://t.example', {fetcher: fake})).toEqual({
+      expect(await runWeeklyReports(db, MONDAY, 'https://t.example', {fetcher: fake})).toEqual({
         sent: 1,
         failed: 0,
         skipped: 0,
       });
       expect(fake).toHaveBeenCalledTimes(1);
-      expect(await runWeeklyReports(db, NOW, 'https://t.example', {fetcher: fake})).toMatchObject({
+      expect(
+        await runWeeklyReports(db, MONDAY, 'https://t.example', {fetcher: fake})
+      ).toMatchObject({
         sent: 0,
         skipped: 1,
       });
@@ -293,7 +323,7 @@ describe('DB 기능', () => {
       const failing: Fetcher = async () => new Response('no', {status: 500});
       await db.update(sites).set({reportLastSentAt: null}).where(eq(sites.id, siteId));
       expect(
-        await runWeeklyReports(db, NOW, 'https://t.example', {fetcher: failing})
+        await runWeeklyReports(db, MONDAY, 'https://t.example', {fetcher: failing})
       ).toMatchObject({
         failed: 1,
       });
@@ -308,12 +338,47 @@ describe('DB 기능', () => {
     it('예약 실행 메일: 사이트 주인의 로그인 메일로 보낸다', async () => {
       await setReportSetting(db, 'user-1', {channel: 'email'});
       const mailer = vi.fn<Mailer>(async () => {});
-      expect(await runWeeklyReports(db, NOW, 'https://t.example', {mailer})).toMatchObject({
+      expect(await runWeeklyReports(db, MONDAY, 'https://t.example', {mailer})).toMatchObject({
         sent: 1,
       });
       expect(mailer).toHaveBeenCalledTimes(1);
       expect(mailer.mock.calls[0]?.[0].to).toBe('user-1@example.com');
       expect(mailer.mock.calls[0]?.[0].subject).toContain('주간 리포트');
+    });
+
+    it('주기: 처음엔 주기 첫날까지 기다리고, 매일·매월은 그 기간 숫자를 보낸다', async () => {
+      await setReportSetting(db, 'user-1', {channel: 'slack', webhookUrl: SLACK});
+      const fake = vi.fn<Fetcher>(async () => new Response('ok'));
+      // 목요일에 처음 저장한 주간 → 월요일까지 안 보냄
+      expect(await runWeeklyReports(db, NOW, 'https://t.example', {fetcher: fake})).toMatchObject({
+        sent: 0,
+        skipped: 1,
+      });
+
+      // 매일로 바꾸면 그날 바로(매일은 날마다가 주기 첫날), 어제 하루 숫자
+      await click(new Date('2026-12-16T05:00:00Z')); // 12/16(어제)
+      await click(new Date('2026-12-15T05:00:00Z')); // 12/15 → 매일 리포트엔 빠짐
+      await setReportFrequency(db, 'user-1', 'daily');
+      expect(await runWeeklyReports(db, NOW, 'https://t.example', {fetcher: fake})).toMatchObject({
+        sent: 1,
+      });
+      const body = String(fake.mock.calls[0]?.[1]?.body);
+      expect(body).toContain('일간 리포트 · 12/16');
+      expect(body).toContain('클릭 1');
+      // 같은 날 다시 불려도 안 보냄
+      expect(await runWeeklyReports(db, NOW, 'https://t.example', {fetcher: fake})).toMatchObject({
+        sent: 0,
+      });
+
+      // 매월: 1월 1일 00:30 KST 에는 12월 한 달을 담는다 (이번 달 아직 안 보냈으므로 보냄)
+      await setReportFrequency(db, 'user-1', 'monthly');
+      const newYear = new Date('2026-12-31T15:30:00Z');
+      expect(
+        await runWeeklyReports(db, newYear, 'https://t.example', {fetcher: fake})
+      ).toMatchObject({sent: 1});
+      const monthly = String(fake.mock.calls.at(-1)?.[1]?.body);
+      expect(monthly).toContain('월간 리포트 · 2026년 12월');
+      expect(monthly).toContain('클릭 2');
     });
   });
 });

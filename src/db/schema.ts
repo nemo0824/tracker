@@ -124,6 +124,8 @@ export const sites = pgTable(
     reportChannel: text('report_channel'),
     reportConfig: jsonb('report_config'),
     reportLastSentAt: timestamp('report_last_sent_at', {withTimezone: true}),
+    /** 정기 리포트 주기 'daily' | 'weekly' | 'monthly' (server/report/period.ts). 받을 곳을 꺼도 남겨 둔다 */
+    reportFrequency: text('report_frequency').notNull().default('weekly'),
     createdAt: createdAt(),
   },
   (t) => [index('sites_owner_idx').on(t.ownerId)]

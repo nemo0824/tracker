@@ -28,6 +28,7 @@ import {
 import {ReportSection} from './ReportSection';
 
 import type {MailOption, ReportState} from './ReportSection';
+import type {ReportFrequency} from '@/server/report/period';
 
 export interface SiteSettingsProps {
   site: {
@@ -42,6 +43,8 @@ export interface SiteSettingsProps {
   install: {lastReceivedAt: string | null; visits24h: number};
   /** 정기 리포트 받을 곳. 없으면 null */
   report: ReportState | null;
+  /** 정기 리포트 주기 (받을 곳을 아직 안 정했어도 미리 고를 수 있다) */
+  reportFrequency: ReportFrequency;
   mail: MailOption;
   baseUrl: string;
 }
@@ -423,7 +426,15 @@ function InstallSection({
 }
 
 /** 설정: 사이트 정보 · 채널(UTM 프리셋) · SDK 설치 */
-export function SiteSettings({site, presets, install, report, mail, baseUrl}: SiteSettingsProps) {
+export function SiteSettings({
+  site,
+  presets,
+  install,
+  report,
+  reportFrequency,
+  mail,
+  baseUrl,
+}: SiteSettingsProps) {
   return (
     <SettingsBlock
       title="설정"
@@ -459,8 +470,8 @@ export function SiteSettings({site, presets, install, report, mail, baseUrl}: Si
         {
           id: 'report',
           title: '정기 리포트',
-          description: '매주 숫자 요약을 Slack 이나 텔레그램으로 받습니다.',
-          content: <ReportSection report={report} mail={mail} />,
+          description: '고른 주기마다 숫자 요약을 Slack · 텔레그램 · 메일로 받습니다.',
+          content: <ReportSection report={report} frequency={reportFrequency} mail={mail} />,
         },
       ]}
     />

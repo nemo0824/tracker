@@ -1,0 +1,1 @@
+ALTER TABLE "sites" ADD COLUMN "report_frequency" text DEFAULT 'weekly' NOT NULL;

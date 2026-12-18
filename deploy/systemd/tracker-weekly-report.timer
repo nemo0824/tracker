@@ -1,10 +1,11 @@
-# 매주 월요일 09:00 (한국 시간). 서버가 꺼져 있다 켜지면 놓친 회차를 한 번 실행 (Persistent)
-# 같은 주에 두 번 불려도 앱이 6일 안에 보낸 사이트는 건너뛴다
+# 매일 09:00 (한국 시간). 사이트마다 고른 주기(매일·매주 월·매월 1일)에 맞는 날인지는 앱이 판단한다
+# (src/server/report/period.ts). 이름은 처음 만든 주간 리포트 때 것 그대로 둔다 — 바꾸면 VM 유닛도 옮겨야 함.
+# 서버가 꺼져 있다 켜지면 놓친 회차를 한 번 실행 (Persistent). 같은 주기에 두 번 불려도 앱이 이미 보낸 곳은 건너뛴다
 [Unit]
-Description=Tracker weekly report (Mon 09:00 KST)
+Description=Tracker report (daily 09:00 KST, per-site frequency)
 
 [Timer]
-OnCalendar=Mon *-*-* 09:00:00 Asia/Seoul
+OnCalendar=*-*-* 09:00:00 Asia/Seoul
 Persistent=true
 RandomizedDelaySec=5min
 

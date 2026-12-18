@@ -6,7 +6,7 @@ import {getPublicBaseUrl} from '@/server/urls';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-/** 주간 리포트 예약 실행. VM 타이머가 주 1회 부른다 (CRON_SECRET 필요) */
+/** 정기 리포트 예약 실행. VM 타이머가 매일 09:00 에 부르고, 사이트별 주기(매일·매주·매월)는 앱이 판단한다 (CRON_SECRET 필요) */
 export async function POST(request: Request) {
   const rejected = rejectUnlessCron(request);
   if (rejected) return rejected;

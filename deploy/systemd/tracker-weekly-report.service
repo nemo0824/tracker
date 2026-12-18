@@ -1,6 +1,6 @@
-# 주간 리포트 예약 실행
+# 정기 리포트 예약 실행 (매일 09:00, 사이트별 주기는 앱이 판단)
 [Unit]
-Description=Tracker weekly report
+Description=Tracker report (per-site frequency)
 After=tracker.service
 Requires=tracker.service
 

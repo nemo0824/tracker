@@ -21,10 +21,18 @@ import {normalizeDestination, normalizeDomain} from './redirect/destination';
 import {createRateLimiter} from './redirect/rateLimit';
 import {parseStoredSetting, reportSettingSchema, sendReport} from './report/channels';
 import {deliverableAddress, mailConfigured} from './report/mail';
+import {REPORT_FREQUENCIES, isReportFrequency} from './report/period';
 import {formatWeeklyReport, weeklyNumbers} from './report/weekly';
 import {requireSite, requireSuperAdmin} from './session';
 import {createShareLink, revokeShareLink} from './share';
-import {addPreset, removePreset, setConversionEvents, setReportSetting, updateSite} from './sites';
+import {
+  addPreset,
+  removePreset,
+  setConversionEvents,
+  setReportFrequency,
+  setReportSetting,
+  updateSite,
+} from './sites';
 import {getPublicBaseUrl} from './urls';
 
 export type ActionResult<T = undefined> =
@@ -270,7 +278,20 @@ export async function clearReportSettingAction(): Promise<ActionResult> {
   return {ok: true};
 }
 
-/** 저장된 채널로 지금 리포트를 한 번 보낸다 (마지막 발송 시각은 바꾸지 않는다) */
+const reportFrequencySchema = z.enum(REPORT_FREQUENCIES);
+
+export async function setReportFrequencyAction(
+  input: z.input<typeof reportFrequencySchema>
+): Promise<ActionResult> {
+  const {user} = await requireSite();
+  const parsed = reportFrequencySchema.safeParse(input);
+  if (!parsed.success) return {ok: false, error: '주기를 다시 골라 주세요.'};
+  await setReportFrequency(getDb(), user.id, parsed.data);
+  revalidatePath('/settings');
+  return {ok: true};
+}
+
+/** 저장된 채널로 지금 리포트를 한 번 보낸다 (고른 주기의 기간 · 마지막 발송 시각은 바꾸지 않는다) */
 export async function sendTestReportAction(): Promise<ActionResult> {
   const {user, site} = await requireSite();
   const setting = parseStoredSetting(site.reportChannel, site.reportConfig);
@@ -281,7 +302,12 @@ export async function sendTestReportAction(): Promise<ActionResult> {
   const db = getDb();
   const text = formatWeeklyReport(
     site.name,
-    await weeklyNumbers(db, site.id, new Date()),
+    await weeklyNumbers(
+      db,
+      site.id,
+      new Date(),
+      isReportFrequency(site.reportFrequency) ? site.reportFrequency : 'weekly'
+    ),
     await getPublicBaseUrl()
   );
   const result = await sendReport(setting, `(시험 발송) ${text}`, {recipient: user.email});
