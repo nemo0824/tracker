@@ -18,6 +18,13 @@ import type {Db} from '@/db';
 
 const TOP_CAMPAIGNS = 5;
 
+/** 활동이 없을 때 문구 — 주기에 맞춘 기간 이름 */
+const QUIET_PERIOD: Record<ReportFrequency, string> = {
+  daily: '어제는',
+  weekly: '지난 7일 동안',
+  monthly: '지난달에는',
+};
+
 export interface WeeklyNumbers {
   frequency: ReportFrequency;
   from: string;
@@ -30,9 +37,12 @@ export interface WeeklyNumbers {
     clicks: number;
     visits: number;
     conversions: number;
-    /** 주인이 만들어 둔 공유 링크 토큰(없으면 null). 리포트를 받는 동료는 로그인 없이 이 주소로 본다 */
-    shareToken: string | null;
   }>;
+  /**
+   * 주인이 공유 링크를 만들어 둔 캠페인 전부 (기간 중 활동이 없어도 넣는다).
+   * 리포트를 받는 동료는 로그인 없이 이 주소로 본다
+   */
+  shared: Array<{name: string; token: string}>;
 }
 
 export async function weeklyNumbers(
@@ -96,7 +106,6 @@ export async function weeklyNumbers(
   const perCampaign = campaignRows
     .map((c) => ({
       name: c.name,
-      shareToken: shareRows.find((r) => r.campaignId === c.id)?.token ?? null,
       clicks: clickRows.find((r) => r.campaignId === c.id)?.clicks ?? 0,
       visits: visitRows.find((r) => r.campaignId === c.id)?.visits ?? 0,
       conversions: conversionRows.find((r) => r.campaignId === c.id)?.conversions ?? 0,
@@ -114,6 +123,11 @@ export async function weeklyNumbers(
     visits: sum('visits'),
     conversions: sum('conversions'),
     campaigns: perCampaign.slice(0, TOP_CAMPAIGNS),
+    // 공유한 캠페인은 숫자가 0이어도 주소를 싣는다 (동료가 들어가 볼 길이 항상 있게). 만든 순서대로
+    shared: campaignRows.flatMap((c) => {
+      const token = shareRows.find((r) => r.campaignId === c.id)?.token;
+      return token ? [{name: c.name, token}] : [];
+    }),
   };
 }
 
@@ -130,19 +144,19 @@ export function formatWeeklyReport(
     lines.push('', `캠페인 상위 ${numbers.campaigns.length}`);
     for (const c of numbers.campaigns) {
       lines.push(`• ${c.name} — 클릭 ${c.clicks} · 방문 ${c.visits} · 전환 ${c.conversions}`);
-      // 채널을 여럿이 보므로 로그인 없이 열리는 공유 링크를 캠페인 바로 아래에 붙인다
-      if (c.shareToken) lines.push(`  보기: ${appUrl}/share/${c.shareToken}`);
-    }
-    if (numbers.campaigns.every((c) => !c.shareToken)) {
-      lines.push(
-        '',
-        '캠페인 화면 → 공유에서 링크를 만들면 여기에 로그인 없이 보는 주소가 붙습니다.'
-      );
     }
   } else {
-    lines.push('', '이번 주는 클릭·방문이 없었습니다.');
+    lines.push('', `${QUIET_PERIOD[numbers.frequency]} 클릭·방문이 없었습니다.`);
   }
-  lines.push('', `관리 화면(로그인 필요): ${appUrl}/campaigns`);
+  // 채널을 여럿이 보므로 로그인 없이 열리는 공유 주소를 숫자와 상관없이 항상 싣는다
+  lines.push('');
+  if (numbers.shared.length) {
+    lines.push('로그인 없이 보기');
+    for (const s of numbers.shared) lines.push(`• ${s.name}: ${appUrl}/share/${s.token}`);
+  } else {
+    lines.push('캠페인 화면 → 공유에서 링크를 만들면 여기에 로그인 없이 보는 주소가 붙습니다.');
+  }
+  lines.push('', `관리 화면(주인만, 로그인 필요): ${appUrl}/campaigns`);
   return lines.join('\n');
 }
 

@@ -272,13 +272,13 @@ describe('DB 기능', () => {
       const text = formatWeeklyReport('내 사이트', numbers, 'https://t.example');
       expect(text).toContain('12/10 ~ 12/16');
       expect(text).toContain('• 1편 — 클릭 2 · 방문 0 · 전환 0');
-      expect(text).toContain('관리 화면(로그인 필요): https://t.example/campaigns');
+      expect(text).toContain('관리 화면(주인만, 로그인 필요): https://t.example/campaigns');
       // 공유 링크가 없으면 만드는 곳을 알려 준다
       expect(text).toContain('캠페인 화면 → 공유');
       expect(text).not.toContain('/share/');
     });
 
-    it('공유 링크를 만든 캠페인은 로그인 없이 보는 주소가 바로 아래 붙는다', async () => {
+    it('공유 링크를 만든 캠페인은 로그인 없이 보는 주소가 따로 실린다', async () => {
       await click(new Date('2026-12-16T05:00:00Z'));
       const token = await createShareLink(db, siteId, campaignId);
       const text = formatWeeklyReport(
@@ -286,9 +286,8 @@ describe('DB 기능', () => {
         await weeklyNumbers(db, siteId, NOW),
         'https://t.example'
       );
-      expect(text).toContain(
-        `• 1편 — 클릭 1 · 방문 0 · 전환 0\n  보기: https://t.example/share/${token}`
-      );
+      expect(text).toContain('• 1편 — 클릭 1 · 방문 0 · 전환 0');
+      expect(text).toContain(`로그인 없이 보기\n• 1편: https://t.example/share/${token}`);
       expect(text).not.toContain('캠페인 화면 → 공유');
 
       // 끊으면 다음 리포트에서 빠진다
@@ -299,6 +298,18 @@ describe('DB 기능', () => {
         'https://t.example'
       );
       expect(after).not.toContain('/share/');
+    });
+
+    it('기간에 클릭·방문이 0이어도 공유 주소는 실린다 (26.12.18 일간 시험 발송에서 빠졌던 것)', async () => {
+      const token = await createShareLink(db, siteId, campaignId);
+      const text = formatWeeklyReport(
+        '내 사이트',
+        await weeklyNumbers(db, siteId, NOW, 'daily'),
+        'https://t.example'
+      );
+      expect(text).toContain('어제는 클릭·방문이 없었습니다.');
+      expect(text).not.toContain('이번 주');
+      expect(text).toContain(`• 1편: https://t.example/share/${token}`);
     });
 
     it('예약 실행: 승인된 회원만, 같은 주에 두 번 안 보냄, 실패하면 시각을 안 남김', async () => {
