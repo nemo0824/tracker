@@ -1,0 +1,10 @@
+# 매일 04:00 (한국 시간) DB 백업
+[Unit]
+Description=Tracker DB backup (daily 04:00 KST)
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target

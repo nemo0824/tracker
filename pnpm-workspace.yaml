@@ -1,0 +1,10 @@
+# 단일 앱 저장소지만 pnpm 12 의 설치 스크립트 허용 목록(allowBuilds)을 두기 위해 둔다
+allowBuilds:
+  esbuild: true
+  sharp: true
+minimumReleaseAgeExclude:
+  - '@nemo0824/eslint-config@0.1.0'
+  - '@nemo0824/eslint-plugin@0.1.0'
+  - '@nemo0824/hooks@0.1.0'
+  - '@nemo0824/tokens@0.1.0'
+  - '@nemo0824/ui@0.1.0'

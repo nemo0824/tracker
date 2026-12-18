@@ -1,0 +1,1 @@
+CREATE INDEX "visits_site_uid_started_idx" ON "visits" USING btree ("site_id","uid","started_at");

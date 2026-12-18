@@ -1,0 +1,22 @@
+@import 'tailwindcss';
+@import '@nemo0824/tokens/theme.css';
+/* 브랜드: 버튼·선택 메뉴는 무채색, 색은 데이터(차트)에만 쓴다 (26.12.17 시안 C) */
+@import '@nemo0824/tokens/presets/brand-dark.css';
+
+/* @nemo0824/ui 는 소스로 소비되므로 그 안의 클래스를 Tailwind 가 스캔하도록 경로를 알려준다 */
+@source '../../node_modules/@nemo0824/ui/src';
+
+/* 앱 고유 스타일은 이 아래에. 색은 토큰 역할(bg-primary 등)만 쓰고 직접 값은 쓰지 않는다 */
+
+/*
+ * brand-dark 프리셋은 다크 모드에서도 버튼을 짙은 회색(#1f1f1f)으로 둬 배경에 묻힌다
+ * (생성기가 글자 대비만 보고 버튼-배경 대비는 보지 않음 — nemo-ds 쪽 후속 수정 대상).
+ * 그때까지 다크 모드만 반전: 밝은 회색 버튼 + 검정 글자, 선택 메뉴는 회색 반투명
+ */
+.dark {
+  --brand-filled-dark: var(--color-primary-color-0);
+  --brand-filled-hover-dark: var(--color-primary-color-1);
+  --brand-on-filled-dark: var(--color-neutral-black);
+  --primary-light: var(--color-gray-alpha-15);
+  --primary-light-hover: var(--color-gray-alpha-20);
+}

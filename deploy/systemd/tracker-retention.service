@@ -1,0 +1,11 @@
+# 보관 기간(기본 14개월, RETENTION_MONTHS) 지난 방문·이벤트·클릭 지우기
+[Unit]
+Description=Tracker retention cleanup
+After=tracker.service
+Requires=tracker.service
+
+[Service]
+Type=oneshot
+User=tracker
+EnvironmentFile=/etc/tracker/tracker.env
+ExecStart=/opt/tracker/deploy/run-cron.sh retention

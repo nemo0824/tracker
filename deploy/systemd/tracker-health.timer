@@ -1,0 +1,11 @@
+# 5분마다 장애 확인 (부팅 2분 뒤부터)
+[Unit]
+Description=Tracker health check (every 5 minutes)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

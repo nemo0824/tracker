@@ -1,0 +1,35 @@
+# /etc/systemd/system/tracker.service — Next standalone 서버
+[Unit]
+Description=Tracker (Next standalone)
+After=network-online.target postgresql.service
+# Postgres 는 Wants(약한 의존): Requires 면 DB 를 멈출 때 앱도 같이 멈추고, DB 를 다시 켜도 앱은 안 돌아온다
+# (가짜 VM 에서 확인). 앱은 떠 있고 /api/health 가 DB 장애를 알리며, DB 가 돌아오면 연결이 다시 붙는다
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=tracker
+Group=tracker
+WorkingDirectory=/opt/tracker/current
+EnvironmentFile=/etc/tracker/tracker.env
+# V8 힙 상한: 1GB VM 에서 앱이 메모리를 다 먹지 않게. 넘으면 재시작된다
+Environment=NODE_OPTIONS=--max-old-space-size=256
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+RestartSec=5
+MemoryMax=450M
+
+# 잠금: 앱은 자기 폴더를 읽기만 하고 아무 데도 쓰지 않는다 (DB 는 Postgres)
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,6 @@
+.next
+node_modules
+dist
+# SDK 빌드 복사본(압축본)
+public/sdk.js
+pnpm-lock.yaml

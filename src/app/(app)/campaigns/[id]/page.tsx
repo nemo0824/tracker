@@ -1,0 +1,175 @@
+import {
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  PageHeader,
+} from '@nemo0824/ui';
+import {DownloadIcon} from 'lucide-react';
+import {notFound} from 'next/navigation';
+
+import {ChannelChart, DailyChart} from '@/components/campaigns/CampaignCharts';
+import {ChartNotes} from '@/components/campaigns/ChartNotes';
+import {FunnelCell} from '@/components/campaigns/FunnelCell';
+import {LinkTable} from '@/components/campaigns/LinkTable';
+import {NoteEditor} from '@/components/campaigns/NoteEditor';
+import {ShareLinkCard} from '@/components/campaigns/ShareLinkCard';
+import {StatCard} from '@/components/campaigns/StatCard';
+import {getDb} from '@/db';
+import {formatKstDate} from '@/lib/format';
+import {getCampaignDetail} from '@/server/campaigns';
+import {listChartNotes} from '@/server/chartNotes';
+import {getInstallStatus} from '@/server/funnel';
+import {kstDate} from '@/server/redirect/clickRules';
+import {requireSite} from '@/server/session';
+import {getShareToken} from '@/server/share';
+import {getPublicBaseUrl} from '@/server/urls';
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export default async function CampaignDetailPage({params}: {params: Promise<{id: string}>}) {
+  const {id} = await params;
+  if (!UUID_PATTERN.test(id)) notFound();
+  const {site} = await requireSite();
+  const now = new Date();
+  const [detail, baseUrl, install, notes, shareToken] = await Promise.all([
+    getCampaignDetail(getDb(), site.id, id, now),
+    getPublicBaseUrl(),
+    getInstallStatus(getDb(), site.id, now),
+    listChartNotes(getDb(), site.id, id),
+    getShareToken(getDb(), site.id, id),
+  ]);
+  if (!detail) notFound();
+  const installed = install.lastReceivedAt !== null;
+
+  const totals = detail.links.reduce(
+    (acc, l) => ({
+      clicks: acc.clicks + l.clicks,
+      unique: acc.unique + l.uniqueClicks,
+      bots: acc.bots + l.bots,
+      visits: acc.visits + l.visits,
+      conversions: acc.conversions + l.conversions,
+    }),
+    {clicks: 0, unique: 0, bots: 0, visits: 0, conversions: 0}
+  );
+  const chartLinks = detail.links.map((l) => ({id: l.id, channel: l.channel, clicks: l.clicks}));
+
+  return (
+    <div className="gap-nemo-6 flex flex-col">
+      <PageHeader
+        title={detail.name}
+        description={`utm_campaign=${detail.slug} · ${formatKstDate(detail.createdAt)} 만듦 · 링크 ${detail.links.length}개`}
+        actions={
+          <Button asChild variant="default" leftSection={<DownloadIcon />}>
+            <a href={`/api/export/campaigns/${detail.id}`} download>
+              CSV 받기
+            </a>
+          </Button>
+        }
+      />
+
+      <section aria-label="요약" className="gap-nemo-4 grid sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard label="클릭" value={totals.clicks} hint="봇·미리보기 제외" />
+        <StatCard label="고유 클릭" value={totals.unique} hint="같은 기기 10분 안 재클릭 제외" />
+        <StatCard label="걸러낸 봇" value={totals.bots} hint="카톡 미리보기·검색 수집기 등" />
+        <Card className="gap-nemo-2 py-nemo-5">
+          <CardHeader className="px-nemo-5">
+            <CardDescription>클릭 → 방문 → 전환</CardDescription>
+          </CardHeader>
+          <CardContent className="px-nemo-5">
+            <FunnelCell
+              clicks={totals.clicks}
+              visits={installed ? totals.visits : null}
+              conversions={installed ? totals.conversions : null}
+            />
+            <p className="text-label-xs text-text-dimmed mt-nemo-3">
+              {installed
+                ? '방문 = 이 링크로 들어와 SDK 가 기록한 방문, 전환 = 그중 전환 이벤트가 있던 방문'
+                : '방문·전환은 사이트에 SDK 를 붙이면 집계됩니다.'}
+            </p>
+          </CardContent>
+        </Card>
+      </section>
+
+      <section className="gap-nemo-4 grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-label-lg">최근 30일 채널별 클릭</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <DailyChart links={chartLinks} daily={detail.daily} notes={notes} />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-label-lg">채널 비교</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ChannelChart links={chartLinks} />
+          </CardContent>
+        </Card>
+      </section>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-label-lg">링크</CardTitle>
+          <CardDescription>
+            짧은 주소를 홍보물에 붙이세요. 목적지를 바꿔도 짧은 주소와 QR 은 그대로입니다.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <LinkTable
+            baseUrl={baseUrl}
+            campaignSlug={detail.slug}
+            links={detail.links.map((l) => ({
+              id: l.id,
+              code: l.code,
+              channel: l.channel,
+              destinationUrl: l.destinationUrl,
+              utmSource: l.utmSource,
+              utmMedium: l.utmMedium,
+              archived: l.archivedAt !== null,
+              clicks: l.clicks,
+              uniqueClicks: l.uniqueClicks,
+              bots: l.bots,
+              visits: installed ? l.visits : null,
+              conversions: installed ? l.conversions : null,
+            }))}
+          />
+        </CardContent>
+      </Card>
+
+      <section className="gap-nemo-4 grid grid-cols-1 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-label-lg">그래프 메모</CardTitle>
+            <CardDescription>날짜에 한 줄. 위 날짜별 차트에 점선으로 보입니다.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ChartNotes campaignId={detail.id} notes={notes} today={kstDate(now)} />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-label-lg">공유</CardTitle>
+            <CardDescription>로그인 없이 보는 읽기 전용 리포트 주소</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ShareLinkCard
+              campaignId={detail.id}
+              shareUrl={shareToken ? `${baseUrl}/share/${shareToken}` : null}
+            />
+          </CardContent>
+        </Card>
+      </section>
+
+      <Card className="max-w-2xl">
+        <CardContent>
+          <NoteEditor campaignId={detail.id} initialNote={detail.note ?? ''} />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

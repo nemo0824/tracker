@@ -1,0 +1,21 @@
+# /etc/caddy/Caddyfile — HTTPS 인증서는 Caddy 가 Let's Encrypt 로 자동 발급·갱신한다.
+# TRACKER_DOMAIN 은 systemd drop-in(caddy.service.d/tracker.conf)이 /etc/tracker/caddy.env 에서 넣어 준다.
+{$TRACKER_DOMAIN} {
+	encode zstd gzip
+	# 수집 요청이 아무리 커도 앱이 32KB 에서 자르지만, 그 전에 프록시에서도 막는다
+	request_body {
+		max_size 1MB
+	}
+	reverse_proxy 127.0.0.1:3000
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+	}
+	log {
+		output file /var/log/caddy/tracker.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+	}
+}

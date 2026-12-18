@@ -1,0 +1,190 @@
+'use client';
+
+import {useState} from 'react';
+
+import {Alert, Button, PasswordInput, SegmentedControl, TextInput, toast} from '@nemo0824/ui';
+import {useRouter} from 'next/navigation';
+
+import {formatKstDateTime} from '@/lib/format';
+import {
+  clearReportSettingAction,
+  saveReportSettingAction,
+  sendTestReportAction,
+} from '@/server/actions';
+
+import type {ReportChannel} from '@/server/report/channels';
+
+const failMessage = '처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
+
+/** 메일 채널을 쓸 수 있는지: 서버에 SMTP 설정이 있고, 이 계정에 받을 수 있는 주소가 있어야 한다 */
+export interface MailOption {
+  available: boolean;
+  /** 로그인 메일 (본인 화면에만 보인다). 받을 수 없는 주소면 null */
+  address: string | null;
+}
+
+export interface ReportState {
+  channel: ReportChannel;
+  /** 비밀 값은 끝 4자리만 (서버가 만든 설명) */
+  description: string;
+  lastSentAt: string | null;
+}
+
+/**
+ * 정기 리포트: 매주 지난 7일 클릭·방문·전환을 Slack · 텔레그램 · 메일로.
+ * 값은 회원이 자기 워크스페이스·봇에서 만든다. 저장된 비밀 값은 다시 보여 주지 않는다(바꿀 땐 새로 넣기).
+ * 메일은 입력할 것 없이 로그인 메일로 보낸다
+ */
+export function ReportSection({report, mail}: {report: ReportState | null; mail: MailOption}) {
+  const mailUsable = mail.available && mail.address !== null;
+  const router = useRouter();
+  const [channel, setChannel] = useState<ReportChannel>(report?.channel ?? 'slack');
+  const [webhookUrl, setWebhookUrl] = useState('');
+  const [botToken, setBotToken] = useState('');
+  const [chatId, setChatId] = useState('');
+  const [error, setError] = useState<string>();
+  const [pending, setPending] = useState<'save' | 'test' | 'clear' | null>(null);
+
+  const run = async (
+    kind: 'save' | 'test' | 'clear',
+    action: () => Promise<{ok: boolean; error?: string}>,
+    done: string
+  ) => {
+    setPending(kind);
+    setError(undefined);
+    try {
+      const result = await action();
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      toast.success(done);
+      if (kind !== 'test') {
+        setWebhookUrl('');
+        setBotToken('');
+        setChatId('');
+        router.refresh();
+      }
+    } catch {
+      setError(failMessage);
+    } finally {
+      setPending(null);
+    }
+  };
+
+  const save = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void run(
+      'save',
+      () =>
+        saveReportSettingAction(
+          channel === 'slack'
+            ? {channel, webhookUrl}
+            : channel === 'email'
+              ? {channel}
+              : {channel, botToken, chatId}
+        ),
+      '받을 곳을 저장했습니다. 시험 발송으로 확인해 보세요.'
+    );
+  };
+
+  return (
+    <div className="gap-nemo-4 flex flex-col">
+      {report ? (
+        <Alert color="success">
+          {report.description}에 보내는 중
+          {report.lastSentAt
+            ? ` · 마지막 발송 ${formatKstDateTime(new Date(report.lastSentAt))}`
+            : ' · 아직 보낸 적 없음'}
+        </Alert>
+      ) : (
+        <p className="text-body-sm text-text-dimmed">
+          받을 곳을 저장하면 매주 지난 7일 클릭·방문·전환과 캠페인 상위 5개를 보냅니다. (매주 자동
+          발송은 서버 배포 때 켜집니다)
+        </p>
+      )}
+
+      <form onSubmit={save} className="gap-nemo-4 flex flex-col">
+        <SegmentedControl
+          aria-label="받을 곳"
+          value={channel}
+          onChange={(value) => setChannel(value as ReportChannel)}
+          data={[
+            {label: 'Slack', value: 'slack'},
+            {label: '텔레그램', value: 'telegram'},
+            {label: '메일', value: 'email', disabled: !mailUsable && report?.channel !== 'email'},
+          ]}
+        />
+        {channel === 'email' ? (
+          <p className="text-body-sm text-text-dimmed">
+            {mailUsable
+              ? `${mail.address} 로 보냅니다. 입력할 것은 없습니다.`
+              : mail.available
+                ? '이 계정은 받을 수 있는 메일 주소가 없습니다. 구글 계정으로 로그인해 주세요.'
+                : '서버에 메일 발송 설정이 아직 없습니다. (관리자가 SMTP 를 연결하면 켜집니다)'}
+          </p>
+        ) : channel === 'slack' ? (
+          <PasswordInput
+            label="Slack 웹훅 주소"
+            description="Slack 앱 → Incoming Webhooks → 채널 고르고 만든 주소 (https://hooks.slack.com/services/…)"
+            required
+            autoComplete="off"
+            value={webhookUrl}
+            onChange={(e) => setWebhookUrl(e.target.value)}
+          />
+        ) : (
+          <div className="gap-nemo-3 grid sm:grid-cols-2">
+            <PasswordInput
+              label="봇 토큰"
+              description="텔레그램 @BotFather 에서 /newbot 으로 받은 값"
+              required
+              autoComplete="off"
+              value={botToken}
+              onChange={(e) => setBotToken(e.target.value)}
+            />
+            <TextInput
+              label="채팅 ID"
+              description="봇을 넣은 대화방 ID (예: -1001234567890) 또는 @채널이름"
+              required
+              value={chatId}
+              onChange={(e) => setChatId(e.target.value)}
+            />
+          </div>
+        )}
+        <div className="gap-nemo-2 flex flex-wrap justify-end">
+          {report ? (
+            <>
+              <Button
+                type="button"
+                variant="subtle"
+                color="accent"
+                loading={pending === 'clear'}
+                onClick={() => run('clear', clearReportSettingAction, '정기 리포트를 껐습니다.')}
+              >
+                끄기
+              </Button>
+              <Button
+                type="button"
+                variant="default"
+                loading={pending === 'test'}
+                onClick={() =>
+                  run('test', sendTestReportAction, '시험 발송했습니다. 받은 곳을 확인하세요.')
+                }
+              >
+                지금 시험 발송
+              </Button>
+            </>
+          ) : null}
+          <Button type="submit" loading={pending === 'save'}>
+            {report ? '바꿔서 저장' : '저장'}
+          </Button>
+        </div>
+      </form>
+      {error ? (
+        <p role="alert" className="text-body-sm text-text-accent-default">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
