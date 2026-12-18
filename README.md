@@ -331,10 +331,10 @@ systemd 타이머: 정기 리포트(매일 09:00 KST, 사이트별 주기는 앱
 
 ### CI/CD (GitHub Actions)
 
-| 워크플로                      | 언제                         | 하는 일                                                                    |
-| ----------------------------- | ---------------------------- | -------------------------------------------------------------------------- |
-| `CI` (`ci.yml`)               | main 푸시, 모든 PR           | 서식 · lint · typecheck · vitest · 빌드·묶음 · Playwright E2E              |
-| `tracker 배포` (`deploy.yml`) | Actions 화면에서 직접 실행만 | lint · typecheck · vitest → Linux x86 빌드·묶음 → SSH 로 VM 에 `deploy.sh` |
+| 워크플로                      | 언제                                                   | 하는 일                                                                                              |
+| ----------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `CI` (`ci.yml`)               | main 푸시, 모든 PR                                     | 서식 · lint · typecheck · vitest · 빌드·묶음 · Playwright E2E                                        |
+| `tracker 배포` (`deploy.yml`) | **main 푸시 후 CI 가 통과하면 자동**, 또는 손으로 실행 | CI 가 검사한 그 커밋을 Linux x86 빌드·묶음 → SSH 로 VM 에 `deploy.sh` → 공개 주소 `/api/health` 확인 |
 
 처음 한 번 (저장소 주인이 직접)
 
@@ -352,7 +352,16 @@ systemd 타이머: 정기 리포트(매일 09:00 KST, 사이트별 주기는 앱
 
 ### 배포
 
-- **GitHub Actions**: 저장소 Actions → `tracker 배포` → Run workflow. 푸시만으로는 배포되지 않는다.
+- **자동(평소)**: main 에 푸시하면 끝. `CI` 가 서식·lint·typecheck·테스트·빌드·E2E 를 모두 통과하면 `tracker 배포` 가 이어서 돈다(보통 푸시 후 10분 안팎).
+  - CI 가 실패하거나, 더 새 푸시로 취소되면 배포하지 않는다. PR 은 배포하지 않는다.
+  - 배포되는 것은 **CI 가 검사한 바로 그 커밋**(`workflow_run.head_sha`)이다.
+  - 진행·결과: 저장소 Actions → `tracker 배포` (요약에 커밋·계기가 남는다). 실패하면 GitHub 가 메일로 알린다.
+- **손으로**: Actions → `tracker 배포` → Run workflow. `ref` 를 비우면 main, **예전 커밋 해시를 넣으면 그 버전으로 되돌리기**(이때는 lint·typecheck·테스트를 한 번 더 돈다).
+  터미널: `gh workflow run deploy.yml -R nemo0824/tracker -f ref=<커밋>`
+- **E2E 가 한 번 우연히 실패해서 배포가 안 됐으면**: 고칠 게 없을 때는 Actions → `tracker 배포` → Run workflow(ref 비움)로 main 을 배포한다(검사를 한 번 더 돈다).
+- **예전 커밋으로 되돌릴 때 주의**: 앱뿐 아니라 그 커밋의 `deploy/` 스크립트·systemd 타이머도 다시 깔린다(예: 주기 선택 `dd46f93` 이전으로 가면 리포트 타이머가 월요일만으로 돌아감). DB 마이그레이션은 되돌리지 않는다 — 지금까지는 컬럼 추가뿐이라 옛 앱도 그대로 돈다.
+- 배포를 잠시 멈추고 싶으면: Actions → `tracker 배포` → ⋯ → **Disable workflow** (CI 는 계속 돈다).
+- **GitHub Actions 준비**:
   저장소 Secrets 에 `TRACKER_SSH_TARGET`(예: `ubuntu@1.2.3.4`) · `TRACKER_SSH_KEY`(배포 전용 키) · `TRACKER_SSH_KNOWN_HOSTS`(`ssh-keyscan -t ed25519 <IP>`) 를 넣는다.
 - **직접**: Linux x86 에서 `pnpm build && scripts/package-standalone.sh` 후
   `SSH_KEY=<키> deploy/deploy.sh ubuntu@<IP>`. 맥에서 만든 묶음은 맥 전용 바이너리가 들어 있어 거절한다.
