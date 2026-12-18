@@ -46,6 +46,9 @@ test('실제 SDK: 클릭 → 방문 → 전환 1·1·1, 방문 분석·그래프
   // 설정: 도메인 저장 → 설치 안내, 전환 이벤트 '문의' 등록
   await member.goto('/settings');
   await expect(member.getByText('도메인’을 저장하세요.', {exact: false})).toBeVisible();
+  // 리포트 연결 전이면 Slack 만드는 법이 펼쳐져 있고 앱 설정을 복사할 수 있다
+  await expect(member.getByText('Slack 웹훅 주소 만드는 법')).toBeVisible();
+  await expect(member.getByRole('button', {name: 'Slack 앱 설정 복사'})).toBeVisible();
   await member.getByLabel('도메인').fill('shop.test');
   await member.getByLabel('도메인').press('Enter'); // 사이트 정보 폼 저장 (리포트에도 '저장' 버튼이 있다)
   await expect(member.getByText('아직 받은 수집이 없습니다.', {exact: false})).toBeVisible();

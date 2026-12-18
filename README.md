@@ -214,15 +214,34 @@ Slack·텔레그램은 서버 공용 키가 없고, 메일만 서버의 SMTP 설
 
 ### Slack 연결하기 (웹훅 주소 만들기)
 
-1. <https://api.slack.com/apps> → **Create New App** → **From scratch** → 앱 이름(예: `Tracker 리포트`)과 받을 워크스페이스를 고른다.
-2. 왼쪽 메뉴 **Incoming Webhooks** → 맨 위 스위치를 **On**.
-3. 아래 **Add New Webhook to Workspace** → 리포트를 받을 채널을 고르고 허용.
-4. 생긴 `https://hooks.slack.com/services/T…/B…/…` 주소를 복사 → tracker 설정 → 정기 리포트 → **Slack** → 붙여 넣고 **저장** → **지금 시험 발송**.
+설정 화면 → 정기 리포트 → Slack 아래 **「Slack 웹훅 주소 만드는 법」** 에 같은 순서와 앱 설정 복사 버튼이 있다(연결 전엔 펼쳐져 있음).
 
+1. <https://api.slack.com/apps> → **Create New App** → **From a manifest** → 받을 워크스페이스를 고른다.
+2. 입력칸을 비우고 아래를 붙여 넣는다(YAML) → **Next** → **Create**. 원본은 `src/lib/slackManifest.ts`.
+   ```yaml
+   display_information:
+     name: Tracker 리포트
+   features:
+     bot_user:
+       display_name: Tracker 리포트
+       always_online: false
+   oauth_config:
+     scopes:
+       bot:
+         - incoming-webhook
+   ```
+   - `bots`(복수)로 쓰면 "invalid additional property", `features.bot_user` 가 없으면 "oauth requires bot_user" 로 거절된다(26.12.18 실제로 걸림, 테스트로 막아 둠).
+3. 왼쪽 **Incoming Webhooks** → 스위치 **On** → 맨 아래 **Add New Webhook** → 채널을 고르고 **Allow**.
+   메뉴가 안 보이면 `https://api.slack.com/apps/<앱 ID>/incoming-webhooks` 로 바로 간다(앱 ID 는 Basic Information → App ID, `A0…`).
+4. 생긴 `https://hooks.slack.com/services/T…/B…/…` 의 **Copy** → tracker 설정 → 정기 리포트 → **Slack** → 붙여 넣고 **저장** → **지금 시험 발송**.
+
+- 비공개 채널이 목록에 없으면 그 채널에 먼저 들어간 뒤 다시 고른다.
 - 워크스페이스에서 앱 설치가 관리자 승인제면 3번에서 승인 요청이 간다(관리자가 허락해야 주소가 생김).
 - 이 주소만 있으면 누구나 그 채널에 글을 쓸 수 있다. 남에게 보여 주지 말고, 새어 나갔으면 같은 화면에서 지우고 새로 만든 뒤 tracker 에 다시 저장한다.
 
 ### 텔레그램 연결하기 (봇 토큰 + 채팅 ID)
+
+설정 화면 → 정기 리포트 → 텔레그램 아래 **「텔레그램 봇 토큰·채팅 ID 만드는 법」** 에 같은 순서가 있다.
 
 1. 텔레그램에서 **@BotFather** 를 열고 `/newbot` → 봇 이름 → 사용자 이름(`…bot` 으로 끝남)을 정한다.
    받은 `123456789:AA…` 가 **봇 토큰**.

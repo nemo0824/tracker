@@ -7,14 +7,13 @@ import {
   Alert,
   Button,
   Code,
-  CopyButton,
   modals,
   SettingsBlock,
   SettingsRow,
   TextInput,
   toast,
 } from '@nemo0824/ui';
-import {CheckIcon, CopyIcon, Trash2Icon} from 'lucide-react';
+import {Trash2Icon} from 'lucide-react';
 import {useRouter} from 'next/navigation';
 
 import {formatKstDateTime, formatNumber} from '@/lib/format';
@@ -25,6 +24,7 @@ import {
   updateSiteAction,
 } from '@/server/actions';
 
+import {CopyField} from './CopyField';
 import {ReportSection} from './ReportSection';
 
 import type {MailOption, ReportState} from './ReportSection';
@@ -234,24 +234,6 @@ function PresetSection({presets}: {presets: SiteSettingsProps['presets']}) {
         </p>
       ) : null}
     </div>
-  );
-}
-
-function CopyField({value, label}: {value: string; label: string}) {
-  return (
-    <CopyButton value={value}>
-      {({copied, copy}) => (
-        <Button
-          variant="default"
-          size="sm"
-          leftSection={copied ? <CheckIcon /> : <CopyIcon />}
-          onClick={copy}
-          aria-label={label}
-        >
-          {copied ? '복사했습니다' : '복사'}
-        </Button>
-      )}
-    </CopyButton>
   );
 }
 

@@ -14,6 +14,8 @@ import {
 } from '@/server/actions';
 import {FREQUENCY_LABEL, REPORT_FREQUENCIES} from '@/server/report/period';
 
+import {ChannelGuide} from './ChannelGuide';
+
 import type {ReportChannel} from '@/server/report/channels';
 import type {ReportFrequency} from '@/server/report/period';
 
@@ -166,7 +168,7 @@ export function ReportSection({
         ) : channel === 'slack' ? (
           <PasswordInput
             label="Slack 웹훅 주소"
-            description="Slack 앱 → Incoming Webhooks → 채널 고르고 만든 주소 (https://hooks.slack.com/services/…)"
+            description="https://hooks.slack.com/services/… — 만드는 법은 아래"
             required
             autoComplete="off"
             value={webhookUrl}
@@ -191,6 +193,10 @@ export function ReportSection({
             />
           </div>
         )}
+        {channel !== 'email' ? (
+          // 연결 전엔 펼쳐서, 이미 연결했으면 접어서 (채널을 바꾸면 새로 펼쳐지도록 key)
+          <ChannelGuide key={channel} channel={channel} defaultOpen={report === null} />
+        ) : null}
         <div className="gap-nemo-2 flex flex-wrap justify-end">
           {report ? (
             <>
