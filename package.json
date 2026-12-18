@@ -24,7 +24,7 @@
     "@electric-sql/pglite": "^0.6.3",
     "@nemo0824/hooks": "^0.1.0",
     "@nemo0824/tokens": "^0.1.0",
-    "@nemo0824/ui": "^0.1.0",
+    "@nemo0824/ui": "^0.1.1",
     "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-table": "^8.21.3",
     "better-auth": "^1.7.30",

@@ -68,6 +68,8 @@ export function AppFrame({
           <span className="text-body-sm text-text-dimmed ml-nemo-3 truncate">{siteName}</span>
         </>
       }
+      // 접힌 사이드바(64px)에는 로고만 — 이름·사이트명이 좁은 칸에 끼지 않게
+      brandCollapsed={<TrackerMark size={22} />}
       breadcrumb={
         <Breadcrumbs>
           <Anchor asChild>

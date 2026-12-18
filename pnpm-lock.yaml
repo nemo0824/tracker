@@ -176,8 +176,8 @@ importers:
         specifier: ^0.1.0
         version: 0.1.0
       '@nemo0824/ui':
-        specifier: ^0.1.0
-        version: 0.1.0(@standard-schema/spec@1.1.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.2.3(react@19.2.3))(react-hook-form@7.93.0(@types/react@19.3.4)(react@19.2.3))(react@19.2.3)(redux@5.0.1)
+        specifier: ^0.1.1
+        version: 0.1.1(@standard-schema/spec@1.1.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.2.3(react@19.2.3))(react-hook-form@7.93.0(@types/react@19.3.4)(react@19.2.3))(react@19.2.3)(redux@5.0.1)
       '@tanstack/react-query':
         specifier: ^5.108.7
         version: 5.108.7(@types/react@19.3.4)(react@19.2.3)
@@ -1288,8 +1288,8 @@ packages:
   '@nemo0824/tokens@0.1.0':
     resolution: {integrity: sha512-WywwMdW1B0Ayz+0c0Lcg+UA0hxShHWzkPGrk/d53u2yfzLFqtLuXZbODub0Z5CsFm8YAkJ3PLn/EWVAtf8PSzQ==, tarball: https://npm.pkg.github.com/download/@nemo0824/tokens/0.1.0/662e1f2e6947b95a31509dd1e5788a769db607da}
 
-  '@nemo0824/ui@0.1.0':
-    resolution: {integrity: sha512-LbfJmClZhpKekj6rJ3jQp4i30rpZwfgirfa+c2lqJFirzZ41eefw5oMxNYgl6Yt1ZZROZgNqsaj7fH8gvoQcTg==, tarball: https://npm.pkg.github.com/download/@nemo0824/ui/0.1.0/eb514775b1269e55f67fae5177f3c9ff68d4fd20}
+  '@nemo0824/ui@0.1.1':
+    resolution: {integrity: sha512-zNVqyvmiumnP1gUSIjmfayJmdPpqlz8cmWsBKhoc/O+DZZIs8AZG+4D5AEDtNIQ+svk2hpcVHT74fUqavS//xQ==, tarball: https://npm.pkg.github.com/download/@nemo0824/ui/0.1.1/4765932ede301dbd70e35ea966ce65508b1508ab}
     peerDependencies:
       react: ^19
       react-dom: ^19
@@ -5597,7 +5597,7 @@ snapshots:
 
   '@nemo0824/tokens@0.1.0': {}
 
-  '@nemo0824/ui@0.1.0(@standard-schema/spec@1.1.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.2.3(react@19.2.3))(react-hook-form@7.93.0(@types/react@19.3.4)(react@19.2.3))(react@19.2.3)(redux@5.0.1)':
+  '@nemo0824/ui@0.1.1(@standard-schema/spec@1.1.0)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.2.3(react@19.2.3))(react-hook-form@7.93.0(@types/react@19.3.4)(react@19.2.3))(react@19.2.3)(redux@5.0.1)':
     dependencies:
       '@hookform/resolvers': 7.0.22(@standard-schema/spec@1.1.0)(react-hook-form@7.93.0(@types/react@19.3.4)(react@19.2.3))(zod@4.6.7)
       '@nemo0824/tokens': 0.1.0

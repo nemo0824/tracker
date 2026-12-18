@@ -7,4 +7,4 @@ minimumReleaseAgeExclude:
   - '@nemo0824/eslint-plugin@0.1.0'
   - '@nemo0824/hooks@0.1.0'
   - '@nemo0824/tokens@0.1.0'
-  - '@nemo0824/ui@0.1.0'
+  - '@nemo0824/ui@0.1.0 || 0.1.1'
