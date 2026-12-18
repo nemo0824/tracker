@@ -1,0 +1,76 @@
+# tracker CI — main 푸시와 모든 PR 에서 서식·lint·typecheck·단위테스트·빌드·E2E 를 돌린다.
+# 디자인시스템(@nemo0824/*)은 GitHub Packages(비공개)에서 받는다 → GITHUB_TOKEN(packages: read)로 인증.
+# 처음 한 번: 각 패키지 설정 → Manage Actions access 에 이 저장소를 Read 로 추가 (README 「CI/CD」)
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# 같은 브랜치/PR 에 새 커밋이 오면 이전 실행은 취소한다
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+
+jobs:
+  check:
+    name: 서식 · lint · typecheck · test · build · e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # 버전은 package.json 의 "packageManager" 를 따른다
+      - uses: pnpm/action-setup@v4
+
+      # registry-url + scope 를 주면 NODE_AUTH_TOKEN 을 읽는 .npmrc 를 만들어 준다
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          registry-url: https://npm.pkg.github.com
+          scope: '@nemo0824'
+
+      - name: 의존성 설치
+        run: pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 서식(prettier)
+        run: pnpm exec prettier --check .
+
+      - name: lint
+        run: pnpm lint
+
+      - name: typecheck
+        run: pnpm typecheck
+
+      - name: 단위 테스트(vitest)
+        run: pnpm test
+
+      - name: 빌드 · 배포 묶음
+        run: |
+          pnpm build
+          scripts/package-standalone.sh
+
+      - name: Playwright 브라우저 설치
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: E2E(Playwright)
+        run: pnpm test:e2e
+
+      - name: 실패하면 E2E 결과 올리기
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 7

@@ -292,6 +292,27 @@ systemd 타이머: 주간 리포트(월 09:00 KST) · DB 백업(매일 04:00 KST
 
 비밀값 파일은 넷으로 나눠 필요한 프로세스만 읽는다: `tracker.env`(앱·리포트, 640 root:tracker) · `caddy.env`(도메인만) · `backup.env`(백업 대상만) · `alert.env`(관리자 알림 채널, 600 root).
 
+### CI/CD (GitHub Actions)
+
+| 워크플로                      | 언제                         | 하는 일                                                                    |
+| ----------------------------- | ---------------------------- | -------------------------------------------------------------------------- |
+| `CI` (`ci.yml`)               | main 푸시, 모든 PR           | 서식 · lint · typecheck · vitest · 빌드·묶음 · Playwright E2E              |
+| `tracker 배포` (`deploy.yml`) | Actions 화면에서 직접 실행만 | lint · typecheck · vitest → Linux x86 빌드·묶음 → SSH 로 VM 에 `deploy.sh` |
+
+처음 한 번 (저장소 주인이 직접)
+
+1. **패키지 읽기 권한**: 디자인시스템 패키지는 비공개라 이 저장소의 Actions 가 받을 수 있게 허락해야 한다.
+   github.com → 프로필 → Packages → `ui` · `tokens` · `hooks` · `eslint-config` · `eslint-plugin` **각각** →
+   Package settings → **Manage Actions access** → Add Repository → `tracker` (Role: **Read**).
+   `eslint-plugin` · `tokens` 는 직접 쓰지 않아도 다른 패키지가 끌어오므로 빠지면 안 된다.
+2. **배포용 Secrets**(배포를 돌릴 때만): Settings → Secrets and variables → Actions 에 아래 「배포」 의 3개.
+
+| 증상                                                        | 원인 · 대처                                                                       |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| CI 의 「의존성 설치」 가 `403`/`404` (`npm.pkg.github.com`) | 위 1번이 빠진 패키지가 있다. 오류에 나온 패키지 이름의 Manage Actions access 확인 |
+| `tracker 배포` 가 「SSH 준비」 에서 멈춤                    | Secrets 에 `TRACKER_SSH_KEY` 가 없다                                              |
+| `Host key verification failed`                              | `TRACKER_SSH_KNOWN_HOSTS` 가 비었거나 VM 을 다시 만들어 키가 바뀌었다             |
+
 ### 배포
 
 - **GitHub Actions**: 저장소 Actions → `tracker 배포` → Run workflow. 푸시만으로는 배포되지 않는다.
@@ -364,6 +385,7 @@ E2E_DATABASE_URL=postgres://tracker:local@localhost:55432/tracker pnpm test:e2e 
 | `scripts/sync-sdk.mjs`          | `pnpm sdk:sync`: tracker-sdk 빌드 → `public/sdk.js` (프로토콜 확인·머리말)                                                                                                                                                                                                                                                                                                                          |
 | `docs/ga4-comparison.md`        | GA4 와 1주 숫자 비교 절차·정의 대조표                                                                                                                                                                                                                                                                                                                                                               |
 | `e2e/`                          | Playwright: 가입 → 승인 → 링크 → 클릭 → 정지, 실제 SDK 로 클릭 → 방문 → 전환 → 방문 분석·메모·CSV·공유(끊으면 404)                                                                                                                                                                                                                                                                                  |
+| `.github/workflows/`            | CI(`ci.yml`, 푸시·PR 마다 검사) · 배포(`deploy.yml`, 직접 실행)                                                                                                                                                                                                                                                                                                                                     |
 
 ## 기술 스택
 

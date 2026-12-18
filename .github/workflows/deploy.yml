@@ -1,0 +1,77 @@
+# tracker 배포 — 사람이 Actions 화면에서 "Run workflow" 를 눌렀을 때만 돈다 (푸시로 자동 배포하지 않음).
+# Linux x86 에서 빌드해야 묶음에 맞는 네이티브 파일이 들어간다 (맥에서 만든 묶음은 deploy.sh 가 거절).
+#
+# 저장소 Settings → Secrets and variables → Actions 에 넣을 것:
+#   TRACKER_SSH_TARGET       배포 대상 (예: ubuntu@1.2.3.4)
+#   TRACKER_SSH_KEY          그 계정의 SSH 개인 키 (배포 전용 키 권장)
+#   TRACKER_SSH_KNOWN_HOSTS  `ssh-keyscan -t ed25519 <IP>` 결과 (처음 보는 서버를 믿지 않게)
+name: tracker 배포
+
+on:
+  workflow_dispatch:
+
+# 배포는 한 번에 하나만. 진행 중인 배포는 끊지 않는다
+concurrency:
+  group: tracker-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+
+jobs:
+  deploy:
+    name: 검사 → 빌드 → VM 배포
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          registry-url: https://npm.pkg.github.com
+          scope: '@nemo0824'
+
+      - name: 의존성 설치
+        run: pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # 배포 전에 한 번 더 검사한다 (E2E 는 CI 에서)
+      - name: lint · typecheck · test
+        run: |
+          pnpm lint
+          pnpm typecheck
+          pnpm test
+
+      - name: 빌드 · 묶음
+        run: |
+          pnpm build
+          scripts/package-standalone.sh
+
+      - name: SSH 준비
+        env:
+          DEPLOY_KEY: ${{ secrets.TRACKER_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.TRACKER_SSH_KNOWN_HOSTS }}
+        run: |
+          test -n "$DEPLOY_KEY" || { echo "Secrets 에 TRACKER_SSH_KEY 가 없습니다 (README 「CI/CD」)" >&2; exit 1; }
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/tracker_deploy
+          chmod 600 ~/.ssh/tracker_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: 배포 (안 뜨면 이전 릴리스로 자동 되돌림)
+        env:
+          TARGET: ${{ secrets.TRACKER_SSH_TARGET }}
+        run: SSH_KEY="$HOME/.ssh/tracker_deploy" deploy/deploy.sh "$TARGET" dist/tracker.tgz
+
+      - name: SSH 키 지우기
+        if: always()
+        run: rm -f ~/.ssh/tracker_deploy
