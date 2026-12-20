@@ -9,9 +9,11 @@ import {getDb} from '@/db';
 import {getAuth} from './auth';
 import {canUseApp, getMemberStatus, isSuperAdmin, setMemberStatus} from './members';
 import {ensureSite} from './sites';
+import {hasRole, resolveWorkspace} from './team';
 
 import type {MemberStatus} from './members';
 import type {Site} from './sites';
+import type {TeamRole} from './team';
 
 export interface CurrentUser {
   id: string;
@@ -46,20 +48,52 @@ export async function requireUser(): Promise<CurrentUser> {
   return current;
 }
 
+export interface SiteContext {
+  user: CurrentUser;
+  site: Site;
+  role: TeamRole;
+}
+
 /**
- * 링크·키를 쓰는 모든 화면·서버 액션의 관문. 승인 전·정지면 대기 화면으로.
+ * 로그인 사용자가 들어갈 사이트와 역할. 화면은 이것으로 보여 줄 것을 고르고, 서버 액션은 requireRole 을 쓴다.
+ * - 정지된 회원은 어디에도 못 들어간다
+ * - 팀원(또는 회사 팀 도메인 자동 참여)이면 그 팀 사이트 — 회원 승인과 상관없이 역할만큼만
+ * - 아니면 승인된 회원의 내 사이트(없으면 만든다). 승인 전이면 대기 화면
  * 가입 뒤에 슈퍼어드민으로 지정된 경우에도 링크가 동작하도록 active 로 맞춰 둔다
  */
-export const requireSite = cache(async (): Promise<{user: CurrentUser; site: Site}> => {
+export const requireSite = cache(async (): Promise<SiteContext> => {
   const current = await requireUser();
+  const db = getDb();
   if (current.isSuperAdmin && current.status !== 'active') {
-    await setMemberStatus(getDb(), current.id, 'active');
+    await setMemberStatus(db, current.id, 'active');
     current.status = 'active';
   }
+  if (current.status === 'suspended') redirect('/pending');
+  const workspace = await resolveWorkspace(db, current.id);
+  if (workspace) return {user: current, ...workspace};
   if (!canUseApp(current.status, current.isSuperAdmin)) redirect('/pending');
-  const site = await ensureSite(getDb(), current.id);
-  return {user: current, site};
+  const site = await ensureSite(db, current.id);
+  return {user: current, site, role: 'owner'};
 });
+
+/**
+ * 서버 액션의 권한 관문. 역할이 모자라면 {error} 를 돌려준다 → 액션은 그대로 {ok:false} 로 돌려보낸다.
+ * 모든 서버 액션은 이것 또는 requireSuperAdmin 을 거친다 (__tests__/actionGuards.test.ts 가 검사)
+ */
+export async function requireRole(need: TeamRole): Promise<SiteContext | {error: string}> {
+  const context = await requireSite();
+  if (hasRole(context.role, need)) return context;
+  return {
+    error: need === 'owner' ? '사이트 주인만 할 수 있습니다.' : '보기 권한으로는 바꿀 수 없습니다.',
+  };
+}
+
+/** 화면용: 역할이 모자라면 캠페인 목록으로 */
+export async function requirePageRole(need: TeamRole): Promise<SiteContext> {
+  const context = await requireSite();
+  if (!hasRole(context.role, need)) redirect('/campaigns');
+  return context;
+}
 
 /** 슈퍼어드민 전용. 아니면 화면이 있다는 것도 알리지 않게 404 */
 export async function requireSuperAdmin(): Promise<CurrentUser> {

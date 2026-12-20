@@ -14,7 +14,6 @@ import {account, session, user, verification} from '@/db/schema';
 import {isReservedAdminEmail} from '@/lib/adminAccount';
 
 import {isSuperAdmin} from './members';
-import {ensureSite} from './sites';
 
 import type {Db} from '@/db';
 
@@ -100,10 +99,8 @@ export function createAuth(db: Db) {
             if (isReservedAdminEmail(data.email)) return false;
             return {data};
           },
-          // 가입하면 사이트 1개와 기본 채널을 만들어 둔다 (상태는 승인 대기)
-          after: async (created) => {
-            await ensureSite(db, created.id);
-          },
+          // 가입 때 사이트를 만들지 않는다. 승인되면(또는 첫 화면에서) ensureSite 가 만든다.
+          // 회사 팀 도메인으로 들어오는 팀원에게 빈 사이트가 먼저 생기면 팀 자동 참여가 가려진다 (server/team.ts)
         },
       },
     },

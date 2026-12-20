@@ -14,8 +14,10 @@ import {ThemeToggle} from './ThemeToggle';
 const nav: DashboardNavItem[] = [
   {label: '캠페인', href: '/campaigns', icon: <MegaphoneIcon />},
   {label: '방문 분석', href: '/analytics', icon: <ChartColumnIcon />},
-  {label: '설정', href: '/settings', icon: <SettingsIcon />},
 ];
+
+// 사이트 주인에게만 보이는 메뉴 (화면도 서버에서 주인만 통과시킨다)
+const settingsNav: DashboardNavItem = {label: '설정', href: '/settings', icon: <SettingsIcon />};
 
 // 슈퍼어드민에게만 보이는 메뉴 (화면 자체도 서버에서 다시 막는다)
 const adminNav: DashboardNavItem = {label: '회원 관리', href: '/admin', icon: <UsersIcon />};
@@ -30,17 +32,20 @@ function labelFor(pathname: string, items: DashboardNavItem[]) {
 export function AppFrame({
   user,
   siteName,
+  roleLabel,
   isSuperAdmin,
   children,
 }: {
   user: {name: string; email: string};
   siteName: string;
+  /** 팀원이면 '편집'·'보기', 주인이면 null */
+  roleLabel: string | null;
   isSuperAdmin: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const items = isSuperAdmin ? [...nav, adminNav] : nav;
+  const items = [...nav, ...(roleLabel ? [] : [settingsNav]), ...(isSuperAdmin ? [adminNav] : [])];
   const current = labelFor(pathname, items);
 
   const handleLogout = async () => {
@@ -65,7 +70,9 @@ export function AppFrame({
         <>
           <TrackerMark size={22} className="shrink-0" />
           <span className="ml-nemo-3 truncate">{APP_NAME}</span>
-          <span className="text-body-sm text-text-dimmed ml-nemo-3 truncate">{siteName}</span>
+          <span className="text-body-sm text-text-dimmed ml-nemo-3 truncate">
+            {roleLabel ? `${siteName} · ${roleLabel}` : siteName}
+          </span>
         </>
       }
       // 접힌 사이드바(64px)에는 로고만 — 이름·사이트명이 좁은 칸에 끼지 않게

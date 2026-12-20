@@ -126,9 +126,33 @@ export const sites = pgTable(
     reportLastSentAt: timestamp('report_last_sent_at', {withTimezone: true}),
     /** 정기 리포트 주기 'daily' | 'weekly' | 'monthly' (server/report/period.ts). 받을 곳을 꺼도 남겨 둔다 */
     reportFrequency: text('report_frequency').notNull().default('weekly'),
+    /**
+     * 팀 도메인 (예: example.com). 이 회사 구글 계정으로 로그인한 사람은 이 사이트의 '보기' 팀원이 된다.
+     * 주인 자신의 구글 계정 회사 도메인(hd)으로만 정할 수 있다 → 남의 회사 도메인을 가로챌 수 없다 (server/team.ts)
+     */
+    teamDomain: text('team_domain').unique(),
     createdAt: createdAt(),
   },
   (t) => [index('sites_owner_idx').on(t.ownerId)]
+);
+
+/**
+ * 사이트 팀원과 역할. owner = 사이트 주인(sites.owner_id 와 같다), editor = 캠페인·링크 수정,
+ * viewer = 보기만, removed = 내보낸 팀원 (도메인으로 다시 자동 참여하지 않게 남겨 둔다)
+ */
+export const siteMembers = pgTable(
+  'site_members',
+  {
+    siteId: uuid('site_id')
+      .notNull()
+      .references(() => sites.id, {onDelete: 'cascade'}),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, {onDelete: 'cascade'}),
+    role: text('role', {enum: ['owner', 'editor', 'viewer', 'removed']}).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({columns: [t.siteId, t.userId]}), index('site_members_user_idx').on(t.userId)]
 );
 
 /** 채널별 UTM 꼬리표 묶음. 링크를 만들 때 체크만 하면 된다 */

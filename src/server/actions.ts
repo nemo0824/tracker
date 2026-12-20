@@ -23,16 +23,18 @@ import {parseStoredSetting, reportSettingSchema, sendReport} from './report/chan
 import {deliverableAddress, mailConfigured} from './report/mail';
 import {REPORT_FREQUENCIES, isReportFrequency} from './report/period';
 import {formatWeeklyReport, weeklyNumbers} from './report/weekly';
-import {requireSite, requireSuperAdmin} from './session';
+import {requireRole, requireSuperAdmin} from './session';
 import {createShareLink, revokeShareLink} from './share';
 import {
   addPreset,
+  ensureSite,
   removePreset,
   setConversionEvents,
   setReportFrequency,
   setReportSetting,
   updateSite,
 } from './sites';
+import {changeTeamMember, setTeamDomain} from './team';
 import {getPublicBaseUrl} from './urls';
 
 export type ActionResult<T = undefined> =
@@ -62,7 +64,9 @@ const createCampaignSchema = z.object({
 export async function createCampaignAction(
   input: z.input<typeof createCampaignSchema>
 ): Promise<ActionResult<{campaignId: string}>> {
-  const {site} = await requireSite();
+  const auth = await requireRole('editor');
+  if ('error' in auth) return {ok: false, error: auth.error};
+  const {site} = auth;
   const parsed = createCampaignSchema.safeParse(input);
   if (!parsed.success) return {ok: false, error: firstError(parsed.error)};
 
@@ -80,7 +84,9 @@ export async function updateLinkDestinationAction(input: {
   linkId: string;
   destination: string;
 }): Promise<ActionResult> {
-  const {site} = await requireSite();
+  const auth = await requireRole('editor');
+  if ('error' in auth) return {ok: false, error: auth.error};
+  const {site} = auth;
   const parsed = z.object({linkId: z.uuid(), destination: destinationSchema}).safeParse(input);
   if (!parsed.success) return {ok: false, error: firstError(parsed.error)};
   const changed = await updateLinkDestination(
@@ -98,7 +104,9 @@ export async function setLinkArchivedAction(input: {
   linkId: string;
   archived: boolean;
 }): Promise<ActionResult> {
-  const {site} = await requireSite();
+  const auth = await requireRole('editor');
+  if ('error' in auth) return {ok: false, error: auth.error};
+  const {site} = auth;
   const parsed = z.object({linkId: z.uuid(), archived: z.boolean()}).safeParse(input);
   if (!parsed.success) return {ok: false, error: firstError(parsed.error)};
   const changed = await setLinkArchived(getDb(), site.id, parsed.data.linkId, parsed.data.archived);
@@ -111,7 +119,9 @@ export async function updateCampaignNoteAction(input: {
   campaignId: string;
   note: string;
 }): Promise<ActionResult> {
-  const {site} = await requireSite();
+  const auth = await requireRole('editor');
+  if ('error' in auth) return {ok: false, error: auth.error};
+  const {site} = auth;
   const parsed = z
     .object({campaignId: z.uuid(), note: z.string().trim().max(500, '메모는 500자까지입니다.')})
     .safeParse(input);
@@ -134,7 +144,9 @@ const siteSchema = z.object({
 });
 
 export async function updateSiteAction(input: z.input<typeof siteSchema>): Promise<ActionResult> {
-  const {user} = await requireSite();
+  const auth = await requireRole('owner');
+  if ('error' in auth) return {ok: false, error: auth.error};
+  const {user} = auth;
   const parsed = siteSchema.safeParse(input);
   if (!parsed.success) return {ok: false, error: firstError(parsed.error)};
 
@@ -168,7 +180,9 @@ const conversionEventsSchema = z.object({
 export async function setConversionEventsAction(
   input: z.input<typeof conversionEventsSchema>
 ): Promise<ActionResult> {
-  const {user} = await requireSite();
+  const auth = await requireRole('owner');
+  if ('error' in auth) return {ok: false, error: auth.error};
+  const {user} = auth;
   const parsed = conversionEventsSchema.safeParse(input);
   if (!parsed.success) return {ok: false, error: firstError(parsed.error)};
   await setConversionEvents(getDb(), user.id, [...new Set(parsed.data.names)]);
@@ -185,7 +199,9 @@ export async function addChartNoteAction(input: {
   day: string;
   text: string;
 }): Promise<ActionResult> {
-  const {site} = await requireSite();
+  const auth = await requireRole('editor');
+  if ('error' in auth) return {ok: false, error: auth.error};
+  const {site} = auth;
   const parsed = z
     .object({
       campaignId: z.uuid(),
@@ -213,7 +229,9 @@ export async function addChartNoteAction(input: {
 }
 
 export async function removeChartNoteAction(input: {noteId: string}): Promise<ActionResult> {
-  const {site} = await requireSite();
+  const auth = await requireRole('editor');
+  if ('error' in auth) return {ok: false, error: auth.error};
+  const {site} = auth;
   const parsed = z.object({noteId: z.uuid()}).safeParse(input);
   if (!parsed.success) return {ok: false, error: firstError(parsed.error)};
   if (!(await removeChartNote(getDb(), site.id, parsed.data.noteId))) {
@@ -228,7 +246,9 @@ export async function removeChartNoteAction(input: {noteId: string}): Promise<Ac
 export async function createShareLinkAction(input: {
   campaignId: string;
 }): Promise<ActionResult<{token: string}>> {
-  const {site} = await requireSite();
+  const auth = await requireRole('editor');
+  if ('error' in auth) return {ok: false, error: auth.error};
+  const {site} = auth;
   const parsed = z.object({campaignId: z.uuid()}).safeParse(input);
   if (!parsed.success) return {ok: false, error: firstError(parsed.error)};
   const token = await createShareLink(getDb(), site.id, parsed.data.campaignId);
@@ -238,7 +258,9 @@ export async function createShareLinkAction(input: {
 }
 
 export async function revokeShareLinkAction(input: {campaignId: string}): Promise<ActionResult> {
-  const {site} = await requireSite();
+  const auth = await requireRole('editor');
+  if ('error' in auth) return {ok: false, error: auth.error};
+  const {site} = auth;
   const parsed = z.object({campaignId: z.uuid()}).safeParse(input);
   if (!parsed.success) return {ok: false, error: firstError(parsed.error)};
   await revokeShareLink(getDb(), site.id, parsed.data.campaignId);
@@ -254,7 +276,9 @@ const testSendLimiter = createRateLimiter({limit: 3, windowMs: 60_000});
 export async function saveReportSettingAction(
   input: z.input<typeof reportSettingSchema>
 ): Promise<ActionResult> {
-  const {user} = await requireSite();
+  const auth = await requireRole('owner');
+  if ('error' in auth) return {ok: false, error: auth.error};
+  const {user} = auth;
   const parsed = reportSettingSchema.safeParse(input);
   if (!parsed.success) return {ok: false, error: firstError(parsed.error)};
   if (parsed.data.channel === 'email') {
@@ -272,7 +296,9 @@ export async function saveReportSettingAction(
 }
 
 export async function clearReportSettingAction(): Promise<ActionResult> {
-  const {user} = await requireSite();
+  const auth = await requireRole('owner');
+  if ('error' in auth) return {ok: false, error: auth.error};
+  const {user} = auth;
   await setReportSetting(getDb(), user.id, null);
   revalidatePath('/settings');
   return {ok: true};
@@ -283,7 +309,9 @@ const reportFrequencySchema = z.enum(REPORT_FREQUENCIES);
 export async function setReportFrequencyAction(
   input: z.input<typeof reportFrequencySchema>
 ): Promise<ActionResult> {
-  const {user} = await requireSite();
+  const auth = await requireRole('owner');
+  if ('error' in auth) return {ok: false, error: auth.error};
+  const {user} = auth;
   const parsed = reportFrequencySchema.safeParse(input);
   if (!parsed.success) return {ok: false, error: '주기를 다시 골라 주세요.'};
   await setReportFrequency(getDb(), user.id, parsed.data);
@@ -293,7 +321,9 @@ export async function setReportFrequencyAction(
 
 /** 저장된 채널로 지금 리포트를 한 번 보낸다 (고른 주기의 기간 · 마지막 발송 시각은 바꾸지 않는다) */
 export async function sendTestReportAction(): Promise<ActionResult> {
-  const {user, site} = await requireSite();
+  const auth = await requireRole('owner');
+  if ('error' in auth) return {ok: false, error: auth.error};
+  const {user, site} = auth;
   const setting = parseStoredSetting(site.reportChannel, site.reportConfig);
   if (!setting) return {ok: false, error: '먼저 받을 곳을 저장해 주세요.'};
   if (!testSendLimiter.take(user.id)) {
@@ -331,6 +361,8 @@ export async function setMemberStatusAction(
     return {ok: false, error: '내 계정의 상태는 바꿀 수 없습니다.'};
   const changed = await setMemberStatus(getDb(), parsed.data.userId, parsed.data.status);
   if (!changed) return {ok: false, error: '회원을 찾지 못했습니다.'};
+  // 승인하면 그 회원의 사이트·API 키를 바로 만든다 (가입 때는 만들지 않는다 — server/auth.ts)
+  if (parsed.data.status === 'active') await ensureSite(getDb(), parsed.data.userId);
   revalidatePath('/admin');
   return {ok: true};
 }
@@ -363,7 +395,9 @@ const presetSchema = z.object({
 });
 
 export async function addPresetAction(input: z.input<typeof presetSchema>): Promise<ActionResult> {
-  const {site} = await requireSite();
+  const auth = await requireRole('owner');
+  if ('error' in auth) return {ok: false, error: auth.error};
+  const {site} = auth;
   const parsed = presetSchema.safeParse(input);
   if (!parsed.success) return {ok: false, error: firstError(parsed.error)};
   const result = await addPreset(getDb(), site.id, parsed.data);
@@ -374,11 +408,57 @@ export async function addPresetAction(input: z.input<typeof presetSchema>): Prom
 }
 
 export async function removePresetAction(input: {presetId: string}): Promise<ActionResult> {
-  const {site} = await requireSite();
+  const auth = await requireRole('owner');
+  if ('error' in auth) return {ok: false, error: auth.error};
+  const {site} = auth;
   const parsed = z.object({presetId: z.uuid()}).safeParse(input);
   if (!parsed.success) return {ok: false, error: firstError(parsed.error)};
   await removePreset(getDb(), site.id, parsed.data.presetId);
   revalidatePath('/settings');
   revalidatePath('/campaigns/new');
+  return {ok: true};
+}
+
+/* ───── 팀: 회사 구글 계정 자동 참여 · 팀원 역할 (주인만) ───── */
+
+export async function setTeamDomainAction(input: {enabled: boolean}): Promise<ActionResult> {
+  const auth = await requireRole('owner');
+  if ('error' in auth) return {ok: false, error: auth.error};
+  const parsed = z.object({enabled: z.boolean()}).safeParse(input);
+  if (!parsed.success) return {ok: false, error: firstError(parsed.error)};
+  const result = await setTeamDomain(getDb(), auth.site.id, auth.user.id, parsed.data.enabled);
+  if (result === 'no-hosted-domain') {
+    return {
+      ok: false,
+      error: '회사 구글 계정(구글 워크스페이스)으로 로그인한 주인만 팀을 열 수 있습니다.',
+    };
+  }
+  if (result === 'taken')
+    return {ok: false, error: '이 회사 도메인은 이미 다른 사이트가 쓰고 있습니다.'};
+  revalidatePath('/settings');
+  return {ok: true};
+}
+
+const teamMemberSchema = z.object({
+  userId: z.string().min(1).max(100),
+  next: z.enum(['editor', 'viewer', 'removed']),
+});
+
+export async function changeTeamMemberAction(
+  input: z.input<typeof teamMemberSchema>
+): Promise<ActionResult> {
+  const auth = await requireRole('owner');
+  if ('error' in auth) return {ok: false, error: auth.error};
+  const parsed = teamMemberSchema.safeParse(input);
+  if (!parsed.success) return {ok: false, error: firstError(parsed.error)};
+  if (parsed.data.userId === auth.user.id) return {ok: false, error: '내 역할은 바꿀 수 없습니다.'};
+  const changed = await changeTeamMember(
+    getDb(),
+    auth.site.id,
+    parsed.data.userId,
+    parsed.data.next
+  );
+  if (!changed) return {ok: false, error: '팀원을 찾지 못했습니다.'};
+  revalidatePath('/settings');
   return {ok: true};
 }

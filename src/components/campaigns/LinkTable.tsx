@@ -100,10 +100,13 @@ export function LinkTable({
   links,
   baseUrl,
   campaignSlug,
+  canEdit,
 }: {
   links: LinkRow[];
   baseUrl: string;
   campaignSlug: string;
+  /** false(보기 팀원)면 복사·QR 만 — 목적지 바꾸기·보관 버튼을 숨긴다 */
+  canEdit: boolean;
 }) {
   const router = useRouter();
 
@@ -261,28 +264,32 @@ export function LinkTable({
               <QrCodeIcon />
             </ActionIcon>
           </Tooltip>
-          <Tooltip label="목적지 바꾸기">
-            <ActionIcon
-              variant="subtle"
-              color="gray"
-              size="sm"
-              aria-label={`${row.original.channel} 목적지 바꾸기`}
-              onClick={() => openEdit(row.original)}
-            >
-              <PencilIcon />
-            </ActionIcon>
-          </Tooltip>
-          <Tooltip label={row.original.archived ? '꺼내기' : '보관'}>
-            <ActionIcon
-              variant="subtle"
-              color="gray"
-              size="sm"
-              aria-label={`${row.original.channel} ${row.original.archived ? '꺼내기' : '보관'}`}
-              onClick={() => toggleArchive(row.original)}
-            >
-              {row.original.archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
-            </ActionIcon>
-          </Tooltip>
+          {canEdit ? (
+            <>
+              <Tooltip label="목적지 바꾸기">
+                <ActionIcon
+                  variant="subtle"
+                  color="gray"
+                  size="sm"
+                  aria-label={`${row.original.channel} 목적지 바꾸기`}
+                  onClick={() => openEdit(row.original)}
+                >
+                  <PencilIcon />
+                </ActionIcon>
+              </Tooltip>
+              <Tooltip label={row.original.archived ? '꺼내기' : '보관'}>
+                <ActionIcon
+                  variant="subtle"
+                  color="gray"
+                  size="sm"
+                  aria-label={`${row.original.channel} ${row.original.archived ? '꺼내기' : '보관'}`}
+                  onClick={() => toggleArchive(row.original)}
+                >
+                  {row.original.archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+                </ActionIcon>
+              </Tooltip>
+            </>
+          ) : null}
         </div>
       ),
     },

@@ -2,7 +2,7 @@
 import {and, asc, eq, sql} from 'drizzle-orm';
 import {randomBytes} from 'node:crypto';
 
-import {sites, utmPresets} from '@/db/schema';
+import {siteMembers, sites, utmPresets} from '@/db/schema';
 
 import {toStoredConfig} from './report/channels';
 
@@ -46,6 +46,8 @@ export async function ensureSite(db: Db, ownerId: string): Promise<Site> {
       .values({ownerId, name: '내 사이트', apiKey: generateApiKey()})
       .returning();
     if (!site) throw new Error('사이트를 만들지 못했습니다');
+    // 팀 역할표에도 주인으로 올려 둔다 (server/team.ts 가 이 표로 사이트·역할을 찾는다)
+    await tx.insert(siteMembers).values({siteId: site.id, userId: ownerId, role: 'owner'});
     await tx.insert(utmPresets).values(DEFAULT_PRESETS.map((p) => ({...p, siteId: site.id})));
     return site;
   });

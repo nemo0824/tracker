@@ -156,7 +156,7 @@ export function formatWeeklyReport(
   } else {
     lines.push('캠페인 화면 → 공유에서 링크를 만들면 여기에 로그인 없이 보는 주소가 붙습니다.');
   }
-  lines.push('', `관리 화면(주인만, 로그인 필요): ${appUrl}/campaigns`);
+  lines.push('', `관리 화면(로그인 필요): ${appUrl}/campaigns`);
   return lines.join('\n');
 }
 

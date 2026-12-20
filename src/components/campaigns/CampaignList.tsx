@@ -85,7 +85,8 @@ const columns: ListPageColumnDef<CampaignRow>[] = [
 ];
 
 /** 캠페인 목록: 이름 검색 + 한 줄마다 깔때기·고유 클릭·봇·7일 추이 */
-export function CampaignList({rows}: {rows: CampaignRow[]}) {
+/** canEdit=false(보기 팀원)면 「새 캠페인」 버튼을 숨긴다 (서버 액션도 따로 막는다) */
+export function CampaignList({rows, canEdit}: {rows: CampaignRow[]; canEdit: boolean}) {
   const router = useRouter();
   const [query, setQuery] = useState('');
   const filtered = useMemo(() => {
@@ -104,9 +105,11 @@ export function CampaignList({rows}: {rows: CampaignRow[]}) {
               CSV 받기
             </a>
           </Button>
-          <Button asChild leftSection={<PlusIcon />}>
-            <Link href="/campaigns/new">새 캠페인</Link>
-          </Button>
+          {canEdit ? (
+            <Button asChild leftSection={<PlusIcon />}>
+              <Link href="/campaigns/new">새 캠페인</Link>
+            </Button>
+          ) : null}
         </div>
       }
       columns={columns}

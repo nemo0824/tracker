@@ -272,7 +272,7 @@ describe('DB 기능', () => {
       const text = formatWeeklyReport('내 사이트', numbers, 'https://t.example');
       expect(text).toContain('12/10 ~ 12/16');
       expect(text).toContain('• 1편 — 클릭 2 · 방문 0 · 전환 0');
-      expect(text).toContain('관리 화면(주인만, 로그인 필요): https://t.example/campaigns');
+      expect(text).toContain('관리 화면(로그인 필요): https://t.example/campaigns');
       // 공유 링크가 없으면 만드는 곳을 알려 준다
       expect(text).toContain('캠페인 화면 → 공유');
       expect(text).not.toContain('/share/');

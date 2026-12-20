@@ -25,6 +25,7 @@ import {getInstallStatus} from '@/server/funnel';
 import {kstDate} from '@/server/redirect/clickRules';
 import {requireSite} from '@/server/session';
 import {getShareToken} from '@/server/share';
+import {hasRole} from '@/server/team';
 import {getPublicBaseUrl} from '@/server/urls';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -32,7 +33,8 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 export default async function CampaignDetailPage({params}: {params: Promise<{id: string}>}) {
   const {id} = await params;
   if (!UUID_PATTERN.test(id)) notFound();
-  const {site} = await requireSite();
+  const {site, role} = await requireSite();
+  const canEdit = hasRole(role, 'editor');
   const now = new Date();
   const [detail, baseUrl, install, notes, shareToken] = await Promise.all([
     getCampaignDetail(getDb(), site.id, id, now),
@@ -123,6 +125,7 @@ export default async function CampaignDetailPage({params}: {params: Promise<{id:
           <LinkTable
             baseUrl={baseUrl}
             campaignSlug={detail.slug}
+            canEdit={canEdit}
             links={detail.links.map((l) => ({
               id: l.id,
               code: l.code,
@@ -148,26 +151,40 @@ export default async function CampaignDetailPage({params}: {params: Promise<{id:
             <CardDescription>날짜에 한 줄. 위 날짜별 차트에 점선으로 보입니다.</CardDescription>
           </CardHeader>
           <CardContent>
-            <ChartNotes campaignId={detail.id} notes={notes} today={kstDate(now)} />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-label-lg">공유</CardTitle>
-            <CardDescription>로그인 없이 보는 읽기 전용 리포트 주소</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ShareLinkCard
+            <ChartNotes
               campaignId={detail.id}
-              shareUrl={shareToken ? `${baseUrl}/share/${shareToken}` : null}
+              notes={notes}
+              today={kstDate(now)}
+              canEdit={canEdit}
             />
           </CardContent>
         </Card>
+        {/* 공유 주소 만들기·끊기는 편집 이상 (보기 팀원에겐 카드를 숨긴다) */}
+        {canEdit ? (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-label-lg">공유</CardTitle>
+              <CardDescription>로그인 없이 보는 읽기 전용 리포트 주소</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ShareLinkCard
+                campaignId={detail.id}
+                shareUrl={shareToken ? `${baseUrl}/share/${shareToken}` : null}
+              />
+            </CardContent>
+          </Card>
+        ) : null}
       </section>
 
       <Card className="max-w-2xl">
         <CardContent>
-          <NoteEditor campaignId={detail.id} initialNote={detail.note ?? ''} />
+          {canEdit ? (
+            <NoteEditor campaignId={detail.id} initialNote={detail.note ?? ''} />
+          ) : (
+            <p className="text-body-md whitespace-pre-wrap">
+              {detail.note || <span className="text-text-dimmed">캠페인 메모가 없습니다.</span>}
+            </p>
+          )}
         </CardContent>
       </Card>
     </div>

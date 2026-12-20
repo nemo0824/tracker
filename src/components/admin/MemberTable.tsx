@@ -32,10 +32,10 @@ const failMessage = '처리하지 못했습니다. 잠시 뒤 다시 시도해 �
 
 function KeyCell({member}: {member: MemberRow}) {
   const router = useRouter();
-  if (!member.apiKey) return <span className="text-text-dimmed">—</span>;
-  // 승인 전엔 키를 보여 주지 않는다 (전달은 승인 뒤에)
+  // 승인 전엔 키를 보여 주지 않는다 (전달은 승인 뒤에). 가입 때 사이트를 만들지 않으므로 키가 아직 없을 수도 있다
   if (member.status !== 'active' && !member.isSuperAdmin)
     return <span className="text-text-dimmed text-body-sm">승인 후 발급</span>;
+  if (!member.apiKey) return <span className="text-text-dimmed">—</span>;
 
   const rotate = () =>
     modals.confirm({

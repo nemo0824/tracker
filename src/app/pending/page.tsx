@@ -3,8 +3,10 @@ import {BanIcon, ClockIcon} from 'lucide-react';
 import {redirect} from 'next/navigation';
 
 import {LogoutButton} from '@/components/auth/LogoutButton';
+import {getDb} from '@/db';
 import {canUseApp} from '@/server/members';
 import {requireUser} from '@/server/session';
+import {resolveWorkspace} from '@/server/team';
 
 export const metadata = {title: '승인 대기'};
 export const dynamic = 'force-dynamic';
@@ -14,6 +16,8 @@ export default async function PendingPage() {
   const current = await requireUser();
   if (canUseApp(current.status, current.isSuperAdmin)) redirect('/campaigns');
   const suspended = current.status === 'suspended';
+  // 승인 전이어도 회사 팀원(팀 도메인 자동 참여 포함)이면 팀 사이트로 — 주인이 팀을 나중에 열어도 새로고침하면 들어간다
+  if (!suspended && (await resolveWorkspace(getDb(), current.id))) redirect('/campaigns');
 
   return (
     <main className="p-nemo-4 flex min-h-screen items-center justify-center">

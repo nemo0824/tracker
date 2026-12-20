@@ -7,11 +7,12 @@ import {getDb} from '@/db';
 import {getOverview, listCampaignSummaries} from '@/server/campaigns';
 import {getInstallStatus} from '@/server/funnel';
 import {requireSite} from '@/server/session';
+import {hasRole} from '@/server/team';
 
 export const metadata = {title: '캠페인'};
 
 export default async function CampaignsPage() {
-  const {site} = await requireSite();
+  const {site, role} = await requireSite();
   const now = new Date();
   const db = getDb();
   const [overview, summaries, install] = await Promise.all([
@@ -49,6 +50,7 @@ export default async function CampaignsPage() {
       </section>
 
       <CampaignList
+        canEdit={hasRole(role, 'editor')}
         rows={summaries.map((s) => ({
           id: s.id,
           name: s.name,

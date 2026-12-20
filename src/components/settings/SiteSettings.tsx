@@ -26,8 +26,10 @@ import {
 
 import {CopyField} from './CopyField';
 import {ReportSection} from './ReportSection';
+import {TeamSection} from './TeamSection';
 
 import type {MailOption, ReportState} from './ReportSection';
+import type {TeamState} from './TeamSection';
 import type {ReportFrequency} from '@/server/report/period';
 
 export interface SiteSettingsProps {
@@ -47,6 +49,7 @@ export interface SiteSettingsProps {
   reportFrequency: ReportFrequency;
   mail: MailOption;
   baseUrl: string;
+  team: TeamState;
 }
 
 const failMessage = '처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
@@ -416,11 +419,12 @@ export function SiteSettings({
   reportFrequency,
   mail,
   baseUrl,
+  team,
 }: SiteSettingsProps) {
   return (
     <SettingsBlock
       title="설정"
-      description="사이트 정보, 링크를 만들 때 고르는 채널, SDK 설치와 전환, 정기 리포트"
+      description="사이트 정보, 링크를 만들 때 고르는 채널, SDK 설치와 전환, 정기 리포트, 팀"
       sections={[
         {id: 'site', title: '사이트', content: <SiteSection site={site} />},
         {
@@ -454,6 +458,13 @@ export function SiteSettings({
           title: '정기 리포트',
           description: '고른 주기마다 숫자 요약을 Slack · 텔레그램 · 메일로 받습니다.',
           content: <ReportSection report={report} frequency={reportFrequency} mail={mail} />,
+        },
+        {
+          id: 'team',
+          title: '팀',
+          description:
+            '회사 구글 계정으로 로그인한 동료가 같은 숫자를 봅니다. 주인이 역할을 정합니다.',
+          content: <TeamSection team={team} />,
         },
       ]}
     />
