@@ -1,6 +1,7 @@
 import {defineConfig, devices} from '@playwright/test';
 
-const PORT = 4310;
+// 다른 개발 서버가 4310 을 쓰고 있으면 E2E_PORT 로 바꾼다 (e2e/helpers.ts 도 같은 값을 읽는다)
+const PORT = Number(process.env.E2E_PORT ?? 4310);
 const DB_DIR = './.data/e2e';
 /** E2E 의 슈퍼어드민 아이디·비밀번호 (e2e/links.spec.ts 와 같은 값, 테스트 전용) */
 const E2E_ADMIN = 'e2eadmin';

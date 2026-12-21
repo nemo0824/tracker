@@ -99,3 +99,56 @@ test('로그인하지 않으면 캠페인·회원 관리 화면 대신 로그인
   await page.goto('/admin');
   await expect(page).toHaveURL(/\/login$/);
 });
+
+test('캠페인 수정: 이름 바꾸기 → 채널 추가 → 보관하면 목록에서 빠지고 보관함에 보인다', async ({
+  page,
+  request,
+}) => {
+  const name = `수정 테스트 ${Date.now()}`;
+  await adminLogIn(page, ADMIN_PASSWORD);
+  await expect(page).toHaveURL(/\/campaigns$/);
+
+  // 채널 2개(인스타그램·유튜브)로 만들기
+  await page.getByRole('link', {name: '새 캠페인'}).click();
+  await page.getByLabel('캠페인 이름').fill(name);
+  await page.getByLabel('목적지 주소').fill('https://example.com/landing');
+  for (const channel of ['네이버 블로그', '카카오톡', 'QR 코드']) {
+    await page.getByRole('checkbox', {name: new RegExp(channel)}).click();
+  }
+  await page.getByRole('button', {name: '링크 2개 만들기'}).click();
+  await expect(page).toHaveURL(/\/campaigns\/[0-9a-f-]{36}$/);
+  const firstShort = await page
+    .getByText(/localhost:\d+\/r\/[0-9A-Za-z]{7}/)
+    .first()
+    .textContent();
+  const code = firstShort?.match(/\/r\/([0-9A-Za-z]{7})/)?.[1];
+
+  // 이름 바꾸기: 제목만 바뀌고 utm_campaign 은 그대로
+  const slugText = await page.getByText(/utm_campaign=/).textContent();
+  await page.getByRole('button', {name: '이름 바꾸기'}).click();
+  const renameDialog = page.getByRole('dialog');
+  await renameDialog.getByLabel('캠페인 이름').fill(`${name} 새이름`);
+  await renameDialog.getByRole('button', {name: '저장'}).click();
+  await expect(page.getByRole('heading', {name: `${name} 새이름`})).toBeVisible();
+  await expect(page.getByText(/utm_campaign=/)).toHaveText(slugText ?? '');
+
+  // 채널 추가: 이미 있는 채널은 고를 수 없고, 네이버 블로그만 추가
+  await page.getByRole('button', {name: '채널 추가'}).click();
+  const addDialog = page.getByRole('dialog');
+  await expect(addDialog.getByRole('checkbox', {name: /인스타그램/})).toBeDisabled();
+  await addDialog.getByRole('checkbox', {name: /네이버 블로그/}).click();
+  await addDialog.getByRole('button', {name: '링크 1개 추가'}).click();
+  await expect(page.getByText(/링크 3개/)).toBeVisible();
+
+  // 보관: 목록에서 빠지고, 보관함에서 「보관됨」으로 보이고, 링크는 계속 이동
+  await page.getByRole('button', {name: '보관', exact: true}).click();
+  await page.getByRole('alertdialog').getByRole('button', {name: '보관'}).click();
+  await expect(page.getByText(/^보관됨 · /)).toBeVisible();
+  await page.goto('/campaigns');
+  await expect(page.getByRole('row', {name: new RegExp(`${name} 새이름`)})).toHaveCount(0);
+  await page.getByRole('link', {name: '보관함 보기'}).click();
+  await expect(page).toHaveURL(/archived=1/);
+  await expect(page.getByRole('row', {name: new RegExp(`${name} 새이름.*보관됨`)})).toBeVisible();
+  const res = await request.get(`/r/${code}`, {headers: {'user-agent': IPHONE}, maxRedirects: 0});
+  expect(res.status()).toBe(302);
+});

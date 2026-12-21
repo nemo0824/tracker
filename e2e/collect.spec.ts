@@ -135,7 +135,7 @@ test('실제 SDK: 클릭 → 방문 → 전환 1·1·1, 방문 분석·그래프
   // 그래프 메모: 상세에서 오늘 날짜로 한 줄
   await member.goto(detailUrl);
   await member.getByLabel('그래프 메모').fill('릴스 게시');
-  await member.getByRole('button', {name: '추가'}).click();
+  await member.getByRole('button', {name: '추가', exact: true}).click();
   await expect(member.getByRole('button', {name: /릴스 게시 메모 지우기/})).toBeVisible();
 
   // CSV: 캠페인 링크 표

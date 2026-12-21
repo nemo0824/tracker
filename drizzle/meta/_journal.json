@@ -50,6 +50,13 @@
       "when": 1797774999929,
       "tag": "0006_team_members",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797834903401,
+      "tag": "0007_campaign_archive",
+      "breakpoints": true
     }
   ]
 }

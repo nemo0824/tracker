@@ -186,6 +186,8 @@ export const campaigns = pgTable(
     /** utm_campaign 값 */
     slug: text('slug').notNull(),
     note: text('note'),
+    /** 보관(숨김) 시각. 지우지 않는다 — 이미 뿌린 링크는 보관해도 계속 이동한다 */
+    archivedAt: timestamp('archived_at', {withTimezone: true}),
     createdAt: createdAt(),
   },
   (t) => [index('campaigns_site_created_idx').on(t.siteId, t.createdAt)]

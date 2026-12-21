@@ -6,10 +6,13 @@ import {clicks, links, user, utmPresets} from '@/db/schema';
 import {createTestDb, seedUser} from '@/test/db';
 
 import {
+  addCampaignChannels,
   createCampaignWithLinks,
   getCampaignDetail,
   getOverview,
   listCampaignSummaries,
+  renameCampaign,
+  setCampaignArchived,
   setLinkArchived,
   updateLinkDestination,
 } from '../campaigns';
@@ -165,15 +168,46 @@ describe('/r/코드', () => {
     expect(await db.select().from(clicks)).toHaveLength(0);
   });
 
-  it('요청 횟수를 넘으면 429 이고 기록하지 않는다', async () => {
+  it('기록 제한(분당 60)을 넘어도 손님은 이동하고, 그 클릭만 기록하지 않는다', async () => {
     const site = await seedUser(db);
     const {links: rows} = await makeCampaign(site.id);
     const code = rows[0]!.code;
     const limiter = createRateLimiter({limit: 1, windowMs: 60_000});
-    const first = await handleRedirect(db, request(code), code, {salt: 't', now: NOW, limiter});
-    const second = await handleRedirect(db, request(code), code, {salt: 't', now: NOW, limiter});
+    const hardLimiter = createRateLimiter({limit: 100, windowMs: 60_000});
+    const go = () =>
+      handleRedirect(db, request(code), code, {salt: 't', now: NOW, limiter, hardLimiter});
+    const first = await go();
+    const second = await go();
     expect(first.status).toBe(302);
-    expect(second.status).toBe(429);
+    expect(second.status).toBe(302);
+    const location = new URL(second.headers.get('location')!);
+    expect(location.searchParams.get('utm_campaign')).toBeTruthy();
+    // 기록이 없으니 클릭 ID 도 없다
+    expect(location.searchParams.get('tk_cid')).toBeNull();
+    expect(await db.select().from(clicks)).toHaveLength(1);
+  });
+
+  it('기록 제한 중에도 없는 코드는 404', async () => {
+    await seedUser(db);
+    const limiter = createRateLimiter({limit: 1, windowMs: 60_000});
+    const go = () =>
+      handleRedirect(db, request('ZZZZZZZ'), 'ZZZZZZZ', {salt: 't', now: NOW, limiter});
+    await go();
+    expect((await go()).status).toBe(404);
+  });
+
+  it('공격 수준(분당 600)을 넘으면 429 이고 기록하지 않는다', async () => {
+    const site = await seedUser(db);
+    const {links: rows} = await makeCampaign(site.id);
+    const code = rows[0]!.code;
+    const limiter = createRateLimiter({limit: 1000, windowMs: 60_000});
+    const hardLimiter = createRateLimiter({limit: 1, windowMs: 60_000});
+    const go = () =>
+      handleRedirect(db, request(code), code, {salt: 't', now: NOW, limiter, hardLimiter});
+    expect((await go()).status).toBe(302);
+    const blocked = await go();
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get('retry-after')).toBe('60');
     expect(await db.select().from(clicks)).toHaveLength(1);
   });
 });
@@ -239,5 +273,80 @@ describe('집계', () => {
     const overview = await getOverview(db, site.id, NOW);
     expect(overview).toMatchObject({today: 1, week: 1, weekUnique: 1, activeLinks: 2});
     expect(overview.series).toHaveLength(7);
+  });
+});
+
+describe('캠페인 수정', () => {
+  it('이름을 바꿔도 utm_campaign(slug)과 링크는 그대로다', async () => {
+    const site = await seedUser(db);
+    const {campaignId, links: rows} = await makeCampaign(site.id);
+    const before = await getCampaignDetail(db, site.id, campaignId, NOW);
+    expect(await renameCampaign(db, site.id, campaignId, '2편 새 이름')).toBe(true);
+    const after = await getCampaignDetail(db, site.id, campaignId, NOW);
+    expect(after!.name).toBe('2편 새 이름');
+    expect(after!.slug).toBe(before!.slug);
+    const location = new URL((await open(rows[0]!.code)).headers.get('location')!);
+    expect(location.searchParams.get('utm_campaign')).toBe(before!.slug);
+  });
+
+  it('보관하면 목록에서 빠지고 보관함에 보이며, 링크는 계속 이동하고 활성 링크에서 빠진다', async () => {
+    const site = await seedUser(db);
+    const {campaignId, links: rows} = await makeCampaign(site.id);
+    expect(await setCampaignArchived(db, site.id, campaignId, true)).toBe(true);
+
+    expect(await listCampaignSummaries(db, site.id, NOW)).toHaveLength(0);
+    const all = await listCampaignSummaries(db, site.id, NOW, {includeArchived: true});
+    expect(all).toHaveLength(1);
+    expect(all[0]!.archivedAt).not.toBeNull();
+    expect((await getOverview(db, site.id, NOW)).activeLinks).toBe(0);
+
+    const res = await open(rows[0]!.code);
+    expect(res.status).toBe(302);
+    expect(await db.select().from(clicks)).toHaveLength(1);
+
+    expect(await setCampaignArchived(db, site.id, campaignId, false)).toBe(true);
+    expect(await listCampaignSummaries(db, site.id, NOW)).toHaveLength(1);
+  });
+
+  it('채널 추가: 새 채널만 링크가 생기고 utm_campaign 은 같다', async () => {
+    const site = await seedUser(db);
+    const {campaignId, links: rows} = await makeCampaign(site.id, 2);
+    const presets = await db.select().from(utmPresets).where(eq(utmPresets.siteId, site.id));
+    const result = await addCampaignChannels(db, site.id, campaignId, {
+      // 이미 있는 2개 + 새 1개 → 새 1개만
+      presetIds: presets.slice(0, 3).map((p) => p.id),
+      destination: 'https://example.com/landing',
+    });
+    expect(result).toEqual({ok: true, added: 1});
+    const after = await db.select().from(links).where(eq(links.campaignId, campaignId));
+    expect(after).toHaveLength(3);
+    expect(new Set(after.map((l) => l.utmCampaign))).toEqual(new Set([rows[0]!.utmCampaign]));
+  });
+
+  it('채널 추가: 모두 이미 있으면 no-presets', async () => {
+    const site = await seedUser(db);
+    const {campaignId} = await makeCampaign(site.id, 2);
+    const presets = await db.select().from(utmPresets).where(eq(utmPresets.siteId, site.id));
+    const result = await addCampaignChannels(db, site.id, campaignId, {
+      presetIds: presets.slice(0, 2).map((p) => p.id),
+      destination: 'https://example.com/landing',
+    });
+    expect(result).toEqual({ok: false, reason: 'no-presets'});
+  });
+
+  it('남의 캠페인은 이름·보관·채널 추가가 안 된다', async () => {
+    const mine = await seedUser(db, 'me');
+    const other = await seedUser(db, 'other');
+    const {campaignId} = await makeCampaign(other.id);
+    const myPresets = await db.select().from(utmPresets).where(eq(utmPresets.siteId, mine.id));
+    expect(await renameCampaign(db, mine.id, campaignId, '가로채기')).toBe(false);
+    expect(await setCampaignArchived(db, mine.id, campaignId, true)).toBe(false);
+    expect(
+      await addCampaignChannels(db, mine.id, campaignId, {
+        presetIds: myPresets.map((p) => p.id),
+        destination: 'https://evil.example',
+      })
+    ).toEqual({ok: false, reason: 'not-found'});
+    expect(await db.select().from(links).where(eq(links.campaignId, campaignId))).toHaveLength(2);
   });
 });

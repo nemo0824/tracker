@@ -1,30 +1,13 @@
 'use client';
 
-import {useId, useState} from 'react';
+import {useState} from 'react';
 
-import {
-  Alert,
-  Anchor,
-  Button,
-  Card,
-  CardContent,
-  Checkbox,
-  Label,
-  Textarea,
-  TextInput,
-  toast,
-} from '@nemo0824/ui';
-import Link from 'next/link';
+import {Alert, Button, Card, CardContent, Textarea, TextInput, toast} from '@nemo0824/ui';
 import {useRouter} from 'next/navigation';
 
 import {createCampaignAction} from '@/server/actions';
 
-export interface PresetOption {
-  id: string;
-  label: string;
-  source: string;
-  medium: string;
-}
+import {ChannelPicker, type PresetOption} from './ChannelPicker';
 
 /** 이름 한 칸 + 목적지 + 채널 체크 → 채널마다 짧은 링크 */
 export function NewCampaignForm({
@@ -35,7 +18,6 @@ export function NewCampaignForm({
   defaultDestination: string;
 }) {
   const router = useRouter();
-  const ids = useId();
   const [name, setName] = useState('');
   const [destination, setDestination] = useState(defaultDestination);
   const [note, setNote] = useState('');
@@ -95,45 +77,7 @@ export function NewCampaignForm({
             onChange={(e) => setDestination(e.target.value)}
           />
 
-          <fieldset className="gap-nemo-3 flex flex-col">
-            <legend className="text-label-md mb-nemo-2">채널</legend>
-            {presets.length === 0 ? (
-              <p className="text-body-sm text-text-dimmed">
-                채널이 없습니다.{' '}
-                <Anchor asChild underline="always">
-                  <Link href="/settings">설정에서 채널을 추가</Link>
-                </Anchor>
-                해 주세요.
-              </p>
-            ) : (
-              <ul className="gap-nemo-2 grid sm:grid-cols-2">
-                {presets.map((preset) => {
-                  const id = `${ids}-${preset.id}`;
-                  return (
-                    <li
-                      key={preset.id}
-                      className="border-border-default gap-nemo-3 px-nemo-4 py-nemo-3 flex items-center rounded-md border"
-                    >
-                      <Checkbox
-                        id={id}
-                        checked={selected.includes(preset.id)}
-                        onCheckedChange={(checked) => toggle(preset.id, checked === true)}
-                      />
-                      <Label
-                        htmlFor={id}
-                        className="flex flex-1 cursor-pointer flex-col items-start gap-0"
-                      >
-                        <span className="text-label-md">{preset.label}</span>
-                        <span className="text-label-xs text-text-dimmed font-mono">
-                          {preset.source} / {preset.medium}
-                        </span>
-                      </Label>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </fieldset>
+          <ChannelPicker presets={presets} selected={selected} onToggle={toggle} />
 
           <Textarea
             label="메모 (선택)"

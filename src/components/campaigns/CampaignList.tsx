@@ -3,7 +3,7 @@
 import {useMemo, useState} from 'react';
 
 import {Button, ListPageBlock, type ListPageColumnDef} from '@nemo0824/ui';
-import {DownloadIcon, PlusIcon} from 'lucide-react';
+import {ArchiveIcon, DownloadIcon, PlusIcon} from 'lucide-react';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 
@@ -15,6 +15,7 @@ import {Sparkline} from './Sparkline';
 export interface CampaignRow {
   id: string;
   name: string;
+  archived: boolean;
   createdAt: string;
   linkCount: number;
   clicks: number;
@@ -40,7 +41,8 @@ const columns: ListPageColumnDef<CampaignRow>[] = [
           {row.original.name}
         </Link>
         <span className="text-label-xs text-text-dimmed">
-          링크 {row.original.linkCount}개 · {formatKstDate(row.original.createdAt)}
+          {row.original.archived ? '보관됨 · ' : ''}링크 {row.original.linkCount}개 ·{' '}
+          {formatKstDate(row.original.createdAt)}
         </span>
       </div>
     ),
@@ -86,7 +88,16 @@ const columns: ListPageColumnDef<CampaignRow>[] = [
 
 /** 캠페인 목록: 이름 검색 + 한 줄마다 깔때기·고유 클릭·봇·7일 추이 */
 /** canEdit=false(보기 팀원)면 「새 캠페인」 버튼을 숨긴다 (서버 액션도 따로 막는다) */
-export function CampaignList({rows, canEdit}: {rows: CampaignRow[]; canEdit: boolean}) {
+/** showArchived 면 보관한 캠페인도 「보관됨」 표시와 함께 보인다 (주소 ?archived=1) */
+export function CampaignList({
+  rows,
+  canEdit,
+  showArchived,
+}: {
+  rows: CampaignRow[];
+  canEdit: boolean;
+  showArchived: boolean;
+}) {
   const router = useRouter();
   const [query, setQuery] = useState('');
   const filtered = useMemo(() => {
@@ -99,7 +110,12 @@ export function CampaignList({rows, canEdit}: {rows: CampaignRow[]; canEdit: boo
       title="캠페인"
       description="홍보물 하나에 채널별 짧은 링크가 딸립니다. 봇·미리보기 클릭은 숫자에서 뺍니다."
       actions={
-        <div className="gap-nemo-2 flex">
+        <div className="gap-nemo-2 flex flex-wrap">
+          <Button asChild variant="default" leftSection={<ArchiveIcon />}>
+            <Link href={showArchived ? '/campaigns' : '/campaigns?archived=1'}>
+              {showArchived ? '진행 중만 보기' : '보관함 보기'}
+            </Link>
+          </Button>
           <Button asChild variant="default" leftSection={<DownloadIcon />}>
             <a href="/api/export/campaigns" download>
               CSV 받기
@@ -117,7 +133,11 @@ export function CampaignList({rows, canEdit}: {rows: CampaignRow[]; canEdit: boo
       search={{value: query, onChange: setQuery, placeholder: '캠페인 이름으로 찾기'}}
       onRowClick={(row) => router.push(`/campaigns/${row.id}`)}
       emptyMessage={
-        query ? '찾는 캠페인이 없습니다.' : '아직 캠페인이 없습니다. 새 캠페인을 만들어 보세요.'
+        query
+          ? '찾는 캠페인이 없습니다.'
+          : showArchived
+            ? '캠페인이 없습니다.'
+            : '진행 중인 캠페인이 없습니다. 새 캠페인을 만들거나 보관함을 확인해 보세요.'
       }
       pageSize={20}
       summary={`캠페인 ${filtered.length}개`}

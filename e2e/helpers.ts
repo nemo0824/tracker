@@ -5,7 +5,7 @@ import type {Page} from '@playwright/test';
 // playwright.config.ts 의 SUPER_ADMIN_ID·PASSWORD·PORT (테스트 전용 값)
 export const ADMIN_ID = 'e2eadmin';
 export const ADMIN_PASSWORD = 'e2e-admin-pass';
-export const BASE_URL = 'http://localhost:4310';
+export const BASE_URL = `http://localhost:${process.env.E2E_PORT ?? 4310}`;
 
 /** 관리자 로그인: 접힌 "관리자 로그인"을 펼쳐 아이디로 */
 export async function adminLogIn(page: Page, password: string) {

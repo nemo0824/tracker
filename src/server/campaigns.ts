@@ -26,6 +26,43 @@ const uniqueClicks =
   );
 const botClicks = sql<number>`count(*) filter (where ${clicks.isBot})`.mapWith(Number);
 
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+type PresetRow = typeof utmPresets.$inferSelect;
+
+/** 채널(프리셋)마다 짧은 링크 1개. 코드가 겹치면(unique) 새 코드로 다시 시도한다 */
+async function insertLinksForPresets(
+  tx: Tx,
+  input: {
+    siteId: string;
+    campaignId: string;
+    slug: string;
+    destination: string;
+    presets: PresetRow[];
+  }
+): Promise<void> {
+  for (const preset of input.presets) {
+    let created = false;
+    for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS && !created; attempt++) {
+      const rows = await tx
+        .insert(links)
+        .values({
+          siteId: input.siteId,
+          campaignId: input.campaignId,
+          code: generateCode(),
+          channel: preset.label,
+          destinationUrl: input.destination,
+          utmSource: preset.source,
+          utmMedium: preset.medium,
+          utmCampaign: input.slug,
+        })
+        .onConflictDoNothing({target: links.code})
+        .returning({id: links.id});
+      created = rows.length > 0;
+    }
+    if (!created) throw new Error('짧은 링크 코드를 만들지 못했습니다');
+  }
+}
+
 export type CreateCampaignResult =
   {ok: true; campaignId: string; linkCount: number} | {ok: false; reason: 'no-presets'};
 
@@ -52,28 +89,13 @@ export async function createCampaignWithLinks(
       .returning({id: campaigns.id});
     if (!campaign) throw new Error('캠페인을 만들지 못했습니다');
 
-    for (const preset of presets) {
-      let created = false;
-      // 코드가 겹치면(unique) 새 코드로 다시 시도한다
-      for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS && !created; attempt++) {
-        const rows = await tx
-          .insert(links)
-          .values({
-            siteId,
-            campaignId: campaign.id,
-            code: generateCode(),
-            channel: preset.label,
-            destinationUrl: input.destination,
-            utmSource: preset.source,
-            utmMedium: preset.medium,
-            utmCampaign: slug,
-          })
-          .onConflictDoNothing({target: links.code})
-          .returning({id: links.id});
-        created = rows.length > 0;
-      }
-      if (!created) throw new Error('짧은 링크 코드를 만들지 못했습니다');
-    }
+    await insertLinksForPresets(tx, {
+      siteId,
+      campaignId: campaign.id,
+      slug,
+      destination: input.destination,
+      presets,
+    });
     return {ok: true as const, campaignId: campaign.id, linkCount: presets.length};
   });
 }
@@ -83,6 +105,7 @@ export interface CampaignSummary {
   name: string;
   slug: string;
   createdAt: Date;
+  archivedAt: Date | null;
   linkCount: number;
   clicks: number;
   uniqueClicks: number;
@@ -95,10 +118,12 @@ export interface CampaignSummary {
   daily: number[];
 }
 
+/** 기본은 보관하지 않은 캠페인만. includeArchived 면 보관한 것도 (목록의 「보관함 보기」·CSV) */
 export async function listCampaignSummaries(
   db: Db,
   siteId: string,
-  now: Date
+  now: Date,
+  options: {includeArchived?: boolean} = {}
 ): Promise<CampaignSummary[]> {
   const rows = await db
     .select({
@@ -106,9 +131,14 @@ export async function listCampaignSummaries(
       name: campaigns.name,
       slug: campaigns.slug,
       createdAt: campaigns.createdAt,
+      archivedAt: campaigns.archivedAt,
     })
     .from(campaigns)
-    .where(eq(campaigns.siteId, siteId))
+    .where(
+      options.includeArchived
+        ? eq(campaigns.siteId, siteId)
+        : and(eq(campaigns.siteId, siteId), isNull(campaigns.archivedAt))
+    )
     .orderBy(desc(campaigns.createdAt));
   if (!rows.length) return [];
 
@@ -184,6 +214,7 @@ export interface CampaignDetail {
   slug: string;
   note: string | null;
   createdAt: Date;
+  archivedAt: Date | null;
   links: LinkStats[];
   /** 최근 30일, 날짜별 링크별 사람 클릭 */
   daily: Array<{date: string; byLink: Record<string, number>}>;
@@ -245,6 +276,7 @@ export async function getCampaignDetail(
     slug: campaign.slug,
     note: campaign.note,
     createdAt: campaign.createdAt,
+    archivedAt: campaign.archivedAt,
     links: fixedLinks,
     daily: days.map((date) => ({
       date,
@@ -301,6 +333,85 @@ export async function updateCampaignNote(
   return rows.length > 0;
 }
 
+/**
+ * 이름만 바꾼다. utm_campaign(slug)은 그대로 둔다:
+ * 이미 뿌린 링크와 GA4 에 쌓인 집계가 옛 이름·새 이름으로 갈라지지 않게
+ */
+export async function renameCampaign(
+  db: Db,
+  siteId: string,
+  campaignId: string,
+  name: string
+): Promise<boolean> {
+  const rows = await db
+    .update(campaigns)
+    .set({name})
+    .where(and(eq(campaigns.id, campaignId), eq(campaigns.siteId, siteId)))
+    .returning({id: campaigns.id});
+  return rows.length > 0;
+}
+
+/** 캠페인 보관·복원. 지우지 않으므로 링크는 보관해도 계속 이동한다 */
+export async function setCampaignArchived(
+  db: Db,
+  siteId: string,
+  campaignId: string,
+  archived: boolean
+): Promise<boolean> {
+  const rows = await db
+    .update(campaigns)
+    .set({archivedAt: archived ? new Date() : null})
+    .where(and(eq(campaigns.id, campaignId), eq(campaigns.siteId, siteId)))
+    .returning({id: campaigns.id});
+  return rows.length > 0;
+}
+
+export type AddChannelsResult =
+  {ok: true; added: number} | {ok: false; reason: 'not-found' | 'no-presets'};
+
+/**
+ * 이미 있는 캠페인에 채널 추가. 그 캠페인에 이미 있는 채널(같은 source·medium)은 건너뛴다.
+ * 새 링크의 utm_campaign 은 기존 링크와 같은 slug
+ */
+export async function addCampaignChannels(
+  db: Db,
+  siteId: string,
+  campaignId: string,
+  input: {presetIds: string[]; destination: string}
+): Promise<AddChannelsResult> {
+  const [campaign] = await db
+    .select({id: campaigns.id, slug: campaigns.slug})
+    .from(campaigns)
+    .where(and(eq(campaigns.id, campaignId), eq(campaigns.siteId, siteId)))
+    .limit(1);
+  if (!campaign) return {ok: false, reason: 'not-found'};
+
+  const presets = input.presetIds.length
+    ? await db
+        .select()
+        .from(utmPresets)
+        .where(and(eq(utmPresets.siteId, siteId), inArray(utmPresets.id, input.presetIds)))
+    : [];
+  const existing = await db
+    .select({source: links.utmSource, medium: links.utmMedium})
+    .from(links)
+    .where(eq(links.campaignId, campaign.id));
+  const has = new Set(existing.map((l) => `${l.source}/${l.medium}`));
+  const fresh = presets.filter((p) => !has.has(`${p.source}/${p.medium}`));
+  if (!fresh.length) return {ok: false, reason: 'no-presets'};
+
+  await db.transaction((tx) =>
+    insertLinksForPresets(tx, {
+      siteId,
+      campaignId: campaign.id,
+      slug: campaign.slug,
+      destination: input.destination,
+      presets: fresh,
+    })
+  );
+  return {ok: true, added: fresh.length};
+}
+
 /** 개요 숫자: 오늘·최근 7일 사람 클릭과 활성 링크 수 */
 export async function getOverview(db: Db, siteId: string, now: Date) {
   const today = kstDate(now);
@@ -315,7 +426,8 @@ export async function getOverview(db: Db, siteId: string, now: Date) {
   const [linkCount] = await db
     .select({count: sql<number>`count(*)`.mapWith(Number)})
     .from(links)
-    .where(and(eq(links.siteId, siteId), isNull(links.archivedAt)));
+    .innerJoin(campaigns, eq(links.campaignId, campaigns.id))
+    .where(and(eq(links.siteId, siteId), isNull(links.archivedAt), isNull(campaigns.archivedAt)));
 
   const series = days.map((d) => daily.find((x) => x.day === d)?.clicks ?? 0);
   return {

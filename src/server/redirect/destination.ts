@@ -29,8 +29,11 @@ export function normalizeDestination(input: string): string | null {
   return url.toString();
 }
 
-/** 저장된 목적지에 UTM 과 클릭 ID 를 붙인다. 목적지에 이미 있던 다른 쿼리와 #해시는 그대로 둔다 */
-export function buildDestination(destination: string, utm: Utm, clickId: string): string {
+/**
+ * 저장된 목적지에 UTM 과 클릭 ID 를 붙인다. 목적지에 이미 있던 다른 쿼리와 #해시는 그대로 둔다.
+ * 클릭을 기록하지 않은 이동(요청 제한)은 clickId 가 null 이라 tk_cid 를 붙이지 않는다.
+ */
+export function buildDestination(destination: string, utm: Utm, clickId: string | null): string {
   const url = new URL(destination);
   const params: Array<[string, string | null | undefined]> = [
     ['utm_source', utm.source],

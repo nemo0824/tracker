@@ -11,13 +11,19 @@ import {hasRole} from '@/server/team';
 
 export const metadata = {title: '캠페인'};
 
-export default async function CampaignsPage() {
+export default async function CampaignsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{archived?: string}>;
+}) {
+  // ?archived=1 → 보관한 캠페인도 같이 보기 (「보관함 보기」)
+  const showArchived = (await searchParams).archived === '1';
   const {site, role} = await requireSite();
   const now = new Date();
   const db = getDb();
   const [overview, summaries, install] = await Promise.all([
     getOverview(db, site.id, now),
-    listCampaignSummaries(db, site.id, now),
+    listCampaignSummaries(db, site.id, now, {includeArchived: showArchived}),
     getInstallStatus(db, site.id, now),
   ]);
   const installed = install.lastReceivedAt !== null;
@@ -51,9 +57,11 @@ export default async function CampaignsPage() {
 
       <CampaignList
         canEdit={hasRole(role, 'editor')}
+        showArchived={showArchived}
         rows={summaries.map((s) => ({
           id: s.id,
           name: s.name,
+          archived: s.archivedAt !== null,
           createdAt: s.createdAt.toISOString(),
           linkCount: s.linkCount,
           clicks: s.clicks,

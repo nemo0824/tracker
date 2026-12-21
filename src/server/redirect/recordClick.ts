@@ -26,20 +26,50 @@ export interface ClickResult {
   isUnique: boolean;
 }
 
-/** 없는 코드면 null. 보관한 링크도 계속 이동시킨다 (이미 뿌린 링크 보호) */
-export async function recordClick(db: Db, input: ClickInput): Promise<ClickResult | null> {
-  if (!CODE_PATTERN.test(input.code)) return null;
+type LinkRow = typeof links.$inferSelect;
 
-  // 주인이 승인 상태(active)인 링크만 이동시킨다 → 정지된 회원의 링크는 없는 링크처럼 404
+/** 코드로 링크 찾기. 없거나 형식이 틀리거나 주인이 승인 상태(active)가 아니면 null → 404 */
+async function findActiveLink(db: Db, code: string): Promise<LinkRow | null> {
+  if (!CODE_PATTERN.test(code)) return null;
+  // 정지된 회원의 링크는 없는 링크처럼 404
   const [row] = await db
     .select({link: links, ownerStatus: user.status})
     .from(links)
     .innerJoin(sites, eq(links.siteId, sites.id))
     .innerJoin(user, eq(sites.ownerId, user.id))
-    .where(eq(links.code, input.code))
+    .where(eq(links.code, code))
     .limit(1);
   if (!row || row.ownerStatus !== 'active') return null;
-  const {link} = row;
+  return row.link;
+}
+
+function locationFor(link: LinkRow, clickId: string | null): string {
+  return buildDestination(
+    link.destinationUrl,
+    {
+      source: link.utmSource,
+      medium: link.utmMedium,
+      campaign: link.utmCampaign,
+      content: link.utmContent,
+      term: link.utmTerm,
+    },
+    clickId
+  );
+}
+
+/**
+ * 기록 없이 이동할 주소만 (요청 제한에 걸린 경우).
+ * 손님은 막지 않고 숫자에만 안 잡힌다. 클릭 ID 가 없으니 tk_cid 도 안 붙는다.
+ */
+export async function resolveLinkLocation(db: Db, code: string): Promise<string | null> {
+  const link = await findActiveLink(db, code);
+  return link ? locationFor(link, null) : null;
+}
+
+/** 없는 코드면 null. 보관한 링크도 계속 이동시킨다 (이미 뿌린 링크 보호) */
+export async function recordClick(db: Db, input: ClickInput): Promise<ClickResult | null> {
+  const link = await findActiveLink(db, input.code);
+  if (!link) return null;
 
   const bot = isBot(input.userAgent, input.method);
   const hash = visitorHash({
@@ -74,16 +104,5 @@ export async function recordClick(db: Db, input: ClickInput): Promise<ClickResul
     inApp: detectInApp(input.userAgent),
   });
 
-  const location = buildDestination(
-    link.destinationUrl,
-    {
-      source: link.utmSource,
-      medium: link.utmMedium,
-      campaign: link.utmCampaign,
-      content: link.utmContent,
-      term: link.utmTerm,
-    },
-    clickId
-  );
-  return {location, isBot: bot, isUnique: unique};
+  return {location: locationFor(link, clickId), isBot: bot, isUnique: unique};
 }

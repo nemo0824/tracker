@@ -10,6 +10,7 @@ import {
 import {DownloadIcon} from 'lucide-react';
 import {notFound} from 'next/navigation';
 
+import {CampaignActions} from '@/components/campaigns/CampaignActions';
 import {ChannelChart, DailyChart} from '@/components/campaigns/CampaignCharts';
 import {ChartNotes} from '@/components/campaigns/ChartNotes';
 import {FunnelCell} from '@/components/campaigns/FunnelCell';
@@ -25,6 +26,7 @@ import {getInstallStatus} from '@/server/funnel';
 import {kstDate} from '@/server/redirect/clickRules';
 import {requireSite} from '@/server/session';
 import {getShareToken} from '@/server/share';
+import {listPresets} from '@/server/sites';
 import {hasRole} from '@/server/team';
 import {getPublicBaseUrl} from '@/server/urls';
 
@@ -36,14 +38,21 @@ export default async function CampaignDetailPage({params}: {params: Promise<{id:
   const {site, role} = await requireSite();
   const canEdit = hasRole(role, 'editor');
   const now = new Date();
-  const [detail, baseUrl, install, notes, shareToken] = await Promise.all([
+  const [detail, baseUrl, install, notes, shareToken, presets] = await Promise.all([
     getCampaignDetail(getDb(), site.id, id, now),
     getPublicBaseUrl(),
     getInstallStatus(getDb(), site.id, now),
     listChartNotes(getDb(), site.id, id),
     getShareToken(getDb(), site.id, id),
+    canEdit ? listPresets(getDb(), site.id) : Promise.resolve([]),
   ]);
   if (!detail) notFound();
+  const archived = detail.archivedAt !== null;
+  // 이미 링크가 있는 채널 (같은 source·medium) — 「채널 추가」에서 고를 수 없게
+  const usedPairs = new Set(detail.links.map((l) => `${l.utmSource}/${l.utmMedium}`));
+  const existingPresetIds = presets
+    .filter((p) => usedPairs.has(`${p.source}/${p.medium}`))
+    .map((p) => p.id);
   const installed = install.lastReceivedAt !== null;
 
   const totals = detail.links.reduce(
@@ -62,13 +71,35 @@ export default async function CampaignDetailPage({params}: {params: Promise<{id:
     <div className="gap-nemo-6 flex flex-col">
       <PageHeader
         title={detail.name}
-        description={`utm_campaign=${detail.slug} · ${formatKstDate(detail.createdAt)} 만듦 · 링크 ${detail.links.length}개`}
+        description={`${archived ? '보관됨 · ' : ''}utm_campaign=${detail.slug} · ${formatKstDate(detail.createdAt)} 만듦 · 링크 ${detail.links.length}개`}
         actions={
-          <Button asChild variant="default" leftSection={<DownloadIcon />}>
-            <a href={`/api/export/campaigns/${detail.id}`} download>
-              CSV 받기
-            </a>
-          </Button>
+          <div className="gap-nemo-2 flex flex-wrap">
+            {canEdit ? (
+              <CampaignActions
+                campaignId={detail.id}
+                name={detail.name}
+                archived={archived}
+                presets={presets.map((p) => ({
+                  id: p.id,
+                  label: p.label,
+                  source: p.source,
+                  medium: p.medium,
+                }))}
+                existingPresetIds={existingPresetIds}
+                defaultDestination={
+                  detail.links.find((l) => !l.archivedAt)?.destinationUrl ??
+                  detail.links[0]?.destinationUrl ??
+                  site.defaultDestination ??
+                  ''
+                }
+              />
+            ) : null}
+            <Button asChild variant="default" leftSection={<DownloadIcon />}>
+              <a href={`/api/export/campaigns/${detail.id}`} download>
+                CSV 받기
+              </a>
+            </Button>
+          </div>
         }
       />
 
