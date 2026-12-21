@@ -3,6 +3,7 @@
 #   1) 앱·DB : GET /api/health 가 200 인가 (연결 안 됨 = 앱 꺼짐, 503 = DB 실패)
 #   2) 디스크: / 사용률이 DISK_ALERT_PERCENT(기본 90)% 미만인가
 #   3) 백업  : 가장 최근 백업 파일이 BACKUP_MAX_AGE_HOURS(기본 26)시간 안인가
+#   4) 서버 밖 백업: BACKUP_REMOTE 가 설정돼 있으면, 마지막으로 밖에 복사한 표시(.remote-ok)가 같은 기준 안인가
 # 상태가 "바뀔 때만" 알린다: 새로 실패한 항목 → 장애 알림, 실패였다가 돌아온 항목 → 복구 알림.
 # 같은 장애가 계속돼도 5분마다 울리지 않는다. 알림이 실패하면 상태를 저장하지 않아 다음 회차에 다시 보낸다.
 #
@@ -60,6 +61,20 @@ if [ "$newest" -eq 0 ]; then
   fi
 elif [ $((now - newest)) -ge "$max_age" ]; then
   printf 'backup\t마지막 백업이 %s시간 전입니다 (기준 %s시간)\n' $(((now - newest) / 3600)) "$backup_hours" >>"$current"
+fi
+
+# 서버 밖 복사는 backup.sh 가 성공할 때마다 .remote-ok 를 갱신한다. 복사만 실패하면 서버 안 파일은 멀쩡해 위 검사로는 모른다
+if [ -n "${BACKUP_REMOTE:-}" ]; then
+  remote_ok=0
+  marker="$backup_dir/.remote-ok"
+  [ -f "$marker" ] && remote_ok="$(stat -c %Y "$marker" 2>/dev/null || stat -f %m "$marker")"
+  if [ "$remote_ok" -eq 0 ]; then
+    if [ $((now - $(cat "$since_file"))) -ge "$max_age" ]; then
+      printf 'offsite\t서버 밖 백업이 한 번도 성공하지 않았습니다 (rclone 설정·tracker-backup 로그 확인)\n' >>"$current"
+    fi
+  elif [ $((now - remote_ok)) -ge "$max_age" ]; then
+    printf 'offsite\t서버 밖 백업이 %s시간 전이 마지막입니다 (rclone 설정·tracker-backup 로그 확인)\n' $(((now - remote_ok) / 3600)) >>"$current"
+  fi
 fi
 
 sort -o "$current" "$current"

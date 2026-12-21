@@ -7,6 +7,8 @@ After=network-online.target
 [Service]
 Type=oneshot
 EnvironmentFile=-/etc/tracker/alert.env
+# 서버 밖 백업 대상(BACKUP_REMOTE)이 설정됐는지만 본다 (비밀값 없음)
+EnvironmentFile=-/etc/tracker/backup.env
 StateDirectory=tracker-health
 Environment=STATE_DIR=/var/lib/tracker-health
 ExecStart=/opt/tracker/deploy/health-check.sh
