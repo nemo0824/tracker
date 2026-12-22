@@ -26,6 +26,12 @@ const nextConfig: NextConfig = {
           {key: 'Cache-Control', value: 'no-store'},
         ],
       },
+      // SDK 파일: 기본값(max-age=0)이면 방문자가 페이지를 열 때마다 바뀌었는지 물어 온다.
+      // 1시간만 브라우저에 두게 한다 — SDK 를 갱신하면 늦어도 1시간 안에 새 파일로 바뀐다
+      {
+        source: '/sdk.js',
+        headers: [{key: 'Cache-Control', value: 'public, max-age=3600'}],
+      },
     ];
   },
 };
