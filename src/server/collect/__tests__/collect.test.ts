@@ -217,6 +217,18 @@ describe('저장', () => {
     expect((await visitRow(body.session.id))?.linkId).toBeNull();
   });
 
+  it('너무 긴 클릭 ID 가 와도 요청을 버리지 않는다 (방문은 남고 링크만 안 이어진다)', async () => {
+    // SDK 는 tk_cid 를 200자까지 보낸다. 누가 주소를 손대 긴 값이 들어와도 그 방문 전체를 잃으면 안 된다
+    const long = 'x'.repeat(200);
+    const body = payload();
+    body.session.touch.attribution.clickId = long;
+    body.firstTouch = {...body.session.touch, attribution: {clickId: long}};
+    expect((await post(body)).status).toBe(204);
+    const row = await visitRow(body.session.id);
+    expect(row?.linkId).toBeNull();
+    expect(row?.clickId).toBeNull();
+  });
+
   it('identify: 계정을 묶되 이메일 모양 계정 ID 는 저장하지 않는다', async () => {
     const identify = () => ({
       type: 'identify',

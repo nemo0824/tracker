@@ -24,13 +24,26 @@ export const ENGAGED_MIN_PAGEVIEWS = 2;
 const shortText = (max: number) => z.string().trim().max(max);
 const epochMs = z.number().int().nonnegative();
 
+/** 우리가 만드는 클릭 ID 는 UUID(36자)다. 넉넉히 잡은 상한 */
+const MAX_CLICK_ID_LENGTH = 64;
+
+/**
+ * 클릭 ID 는 길다고 요청을 거절하지 않고 그 값만 버린다.
+ * SDK 는 주소의 tk_cid 를 200자까지 그대로 보내고 첫 유입으로 브라우저에 저장까지 하므로,
+ * 거절하면 손댄 주소 하나로 그 브라우저의 방문이 계속 400 으로 사라진다
+ */
+const clickIdSchema = z.string().transform((value) => {
+  const trimmed = value.trim();
+  return trimmed && trimmed.length <= MAX_CLICK_ID_LENGTH ? trimmed : undefined;
+});
+
 const attributionSchema = z.object({
   source: shortText(200).optional(),
   medium: shortText(200).optional(),
   campaign: shortText(200).optional(),
   content: shortText(200).optional(),
   term: shortText(200).optional(),
-  clickId: shortText(64).optional(),
+  clickId: clickIdSchema.optional(),
 });
 
 const touchSchema = z.object({
