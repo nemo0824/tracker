@@ -69,7 +69,9 @@ export default async function CampaignDetailPage({params}: {params: Promise<{id:
 
   return (
     <div className="gap-nemo-6 flex flex-col">
+      {/* 좁은 화면: 버튼 묶음이 화면 폭을 넘지 않게 막아 여러 줄로 접히게 한다 (없으면 화면이 옆으로 밀린다) */}
       <PageHeader
+        className="*:max-w-full"
         title={detail.name}
         description={`${archived ? '보관됨 · ' : ''}utm_campaign=${detail.slug} · ${formatKstDate(detail.createdAt)} 만듦 · 링크 ${detail.links.length}개`}
         actions={
