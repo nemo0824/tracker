@@ -32,7 +32,8 @@ const columns: ListPageColumnDef<CampaignRow>[] = [
     accessorKey: 'name',
     header: '캠페인',
     cell: ({row}) => (
-      <div className="flex min-w-40 flex-col">
+      // 좁은 화면: 긴 이름이 표를 밀어내지 않게 칸 폭을 막고 줄바꿈을 허용한다
+      <div className="flex max-w-56 min-w-40 flex-col whitespace-normal sm:max-w-none">
         <Link
           href={`/campaigns/${row.original.id}`}
           className="text-label-md text-text-default hover:underline"
@@ -43,6 +44,10 @@ const columns: ListPageColumnDef<CampaignRow>[] = [
         <span className="text-label-xs text-text-dimmed">
           {row.original.archived ? '보관됨 · ' : ''}링크 {row.original.linkCount}개 ·{' '}
           {formatKstDate(row.original.createdAt)}
+        </span>
+        {/* 폰에서만: 숫자 칸은 옆으로 밀어야 보이므로 핵심 숫자를 이름 아래에 한 번 더 */}
+        <span className="text-label-xs text-text-dimmed tabular-nums sm:hidden">
+          클릭 {formatNumber(row.original.clicks)} · 고유 {formatNumber(row.original.uniqueClicks)}
         </span>
       </div>
     ),

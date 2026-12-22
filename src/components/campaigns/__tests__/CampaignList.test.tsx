@@ -87,6 +87,15 @@ describe('CampaignList', () => {
     expect(screen.getByRole('row', {name: /가을 할인전/})).not.toHaveTextContent('보관됨');
   });
 
+  it('이름 아래에 클릭·고유 숫자를 한 줄 더 둔다 (폰에서는 숫자 칸이 화면 밖이라)', () => {
+    renderWithApp(
+      <CampaignList rows={[row({clicks: 1200, uniqueClicks: 980})]} canEdit showArchived={false} />
+    );
+
+    const line = screen.getByText('클릭 1,200 · 고유 980');
+    expect(line).toHaveClass('sm:hidden');
+  });
+
   it('이름으로 찾으면 맞는 캠페인만 남고 개수도 따라 바뀐다', async () => {
     const {user} = renderWithApp(<CampaignList rows={rows} canEdit showArchived />);
     expect(screen.getByText('캠페인 3개')).toBeInTheDocument();
