@@ -163,6 +163,11 @@ export function LinkTable({
           <span className="text-label-xs text-text-dimmed font-mono">
             {row.original.utmSource} / {row.original.utmMedium}
           </span>
+          {/* 폰에서만: 숫자 칸은 옆으로 밀어야 보이므로 핵심 숫자를 채널 아래에 한 번 더 */}
+          <span className="text-label-xs text-text-dimmed tabular-nums sm:hidden">
+            클릭 {formatNumber(row.original.clicks)} · 고유{' '}
+            {formatNumber(row.original.uniqueClicks)}
+          </span>
         </div>
       ),
     },

@@ -55,6 +55,13 @@ describe('LinkTable', () => {
     expect(within(row).getAllByText('—')).toHaveLength(2);
   });
 
+  it('채널 아래에 클릭·고유 숫자를 한 줄 더 둔다 (폰에서는 숫자 칸이 화면 밖이라)', () => {
+    renderTable({canEdit: true});
+
+    const row = screen.getByRole('row', {name: /네이버 블로그/});
+    expect(within(row).getByText('클릭 1,234 · 고유 1,000')).toHaveClass('sm:hidden');
+  });
+
   it('보기 팀원(canEdit=false)에게는 QR 만 보이고 목적지 바꾸기·보관 버튼이 없다', () => {
     renderTable({canEdit: false});
 
