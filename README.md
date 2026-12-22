@@ -32,7 +32,7 @@
 ```bash
 cp .env.example .env.local   # 값 채우기 (아래 "환경변수")
 pnpm dev                     # 마이그레이션 후 http://localhost:4200
-pnpm test                    # vitest (메모리 DB)
+pnpm test                    # vitest: 서버 로직(메모리 DB) + 화면 부품(jsdom)
 pnpm test:e2e                # Playwright (별도 DB 폴더를 매번 새로 만든다)
 pnpm build && pnpm start     # http://localhost:4300
 ```
@@ -467,6 +467,39 @@ docker run -d --rm --name tracker-pg -e POSTGRES_USER=tracker -e POSTGRES_PASSWO
 E2E_DATABASE_URL=postgres://tracker:local@localhost:55432/tracker pnpm test:e2e   # 빈 DB 로. 마이그레이션은 서버 시작 때 자동
 ```
 
+## 테스트
+
+세 겹으로 나뉜다. `pnpm test` 가 앞의 둘을, `pnpm test:e2e` 가 마지막을 돈다.
+
+| 겹        | 위치                                     | 무엇을 보나                                                                                   |
+| --------- | ---------------------------------------- | --------------------------------------------------------------------------------------------- |
+| 서버 로직 | `src/server/**/__tests__/*.test.ts`      | 클릭 판정·수집·집계·권한 검사. DB 는 테스트마다 메모리 PGlite(`src/test/db.ts`)               |
+| 화면 부품 | `src/components/**/__tests__/*.test.tsx` | 버튼을 누르면 서버에 무엇을 보내는지, 권한에 따라 무엇이 숨는지, 거절·실패 때 무엇이 보이는지 |
+| E2E       | `e2e/*.spec.ts`                          | 실제 서버 + 브라우저로 가입 → 승인 → 링크 → 클릭, 캠페인 수정, 설정 저장, 접근 제한           |
+
+**화면 부품 테스트를 새로 쓸 때**
+
+- 파일 맨 위에 `/** @vitest-environment jsdom */` 를 적는다. 안 적으면 node 환경이라 화면을 그릴 수 없다.
+- `render` 대신 `renderWithApp`(`src/test/render.tsx`)으로 그린다. 실제 앱처럼 토스트·모달·툴팁 공급자로 감싸고, 사람처럼 누르고 치는 `user` 를 같이 준다.
+- `@/server/actions` 는 `vi.mock` 으로 바꿔 끼운다. 진짜를 불러오면 DB 연결까지 딸려 온다. 부품이 불러오는 액션은 빠짐없이 넣어야 한다(하나라도 빠지면 그 이름이 없다는 오류).
+- `next/navigation`(`useRouter`)도 `vi.mock` 으로 바꾼다. `next/link` 는 주소만 확인하면 되므로 `<a>` 로 바꾼다.
+- 버튼·입력칸은 화면에 보이는 이름으로 찾는다(`getByRole('button', {name: '보관'})`). 한 화면에 같은 이름이 둘이면 그 폼 안에서 찾는다(`within(form)`).
+- 모달은 화면 밖 전역 목록에 들어 있다. `src/test/setup.ts` 가 테스트마다 비운다 — 안 비우면 앞 테스트의 모달이 다음 화면을 가려 버튼을 못 찾는다.
+
+**자주 걸리는 것**
+
+| 증상                                             | 원인과 대처                                                                                               |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `document is not defined`                        | 파일 맨 위 `@vitest-environment jsdom` 이 빠졌다                                                          |
+| `Found multiple elements with the role "button"` | 같은 이름의 버튼이 둘(예: 설정 화면의 「저장」). `within(폼)` 으로 좁힌다                                 |
+| 디자인시스템 파일에서 `Unexpected token`·`.tsx`  | `vitest.config.ts` 의 `server.deps.inline` 에서 `@nemo0824/` 가 빠졌다(패키지가 TS 소스 그대로 배포된다)  |
+| E2E 가 `EADDRINUSE` 또는 엉뚱한 화면으로 시작    | 4310 을 다른 개발 서버가 쓰는 중. `E2E_PORT=4319 pnpm test:e2e`                                           |
+| E2E 에서 `/admin` 응답 코드가 404 가 아니라 200  | 화면을 흘려보내기 시작한 뒤라 코드는 200 이고 내용만 「페이지를 찾을 수 없습니다」. 코드 말고 내용을 본다 |
+
+화면 폭은 E2E 가 폰 기준(390)으로 한 번 본다(`e2e/mobile.spec.ts`): 주요 화면이 옆으로 밀리지 않는지, 캠페인 상세의 버튼이 화면 안에서 접히는지. 표는 자기 상자 안에서 옆으로 밀리는 게 정상이다. 한글이 단어 중간에서 끊기지 않게 하는 설정은 `src/app/globals.css` 의 `word-break: keep-all`.
+
+구글 로그인과 회사 팀 자동 참여(구글이 서명한 회사 도메인 필요)는 E2E 로 못 돈다. 팀 역할에 따른 화면 차이는 화면 부품 테스트(`canEdit`)와 서버 테스트(`actionGuards`·`team`)가 나눠서 본다.
+
 ## 폴더
 
 | 위치                            | 내용                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -483,12 +516,13 @@ E2E_DATABASE_URL=postgres://tracker:local@localhost:55432/tracker pnpm test:e2e 
 | `src/app/api/auth`              | better-auth 엔드포인트                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `src/server/`                   | 서버 로직. `auth`(로그인) `members`(승인·정지·관리자 계정) `team`(팀 자동 참여·역할) `session` `campaigns` `sites` `actions`(서버 액션) `redirect/`(클릭 판정·기록) `collect/`(수집 검증·저장) `funnel`(방문·전환 집계) `analytics`(방문 분석) `insights`(전환 경로·이벤트·페이지별 읽은 정도) `retention`(보관 기간 정리) `share`(공유 토큰) `chartNotes`(그래프 메모) `csv` `report/`(Slack·텔레그램·메일 발송·정기 리포트, `period` 주기 날짜 계산) |
 | `src/db/`                       | Drizzle 스키마와 연결. 마이그레이션은 `drizzle/`                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `src/components/`               | 화면 부품 (`auth` `app` `campaigns` `analytics` `settings` `admin`)                                                                                                                                                                                                                                                                                                                                                                                    |
+| `src/components/`               | 화면 부품 (`auth` `app` `campaigns` `analytics` `settings` `admin`). 부품 테스트는 각 폴더의 `__tests__/`                                                                                                                                                                                                                                                                                                                                              |
+| `src/test/`                     | 테스트 공통: `db.ts`(메모리 DB) `setup.ts`(jsdom 준비·모달 비우기) `render.tsx`(공급자로 감싸 그리기)                                                                                                                                                                                                                                                                                                                                                  |
 | `deploy/`                       | VM 준비(`setup-vm.sh`)·배포(`deploy.sh`)·백업·예약 작업 호출(`run-cron.sh`)·장애 확인(`health-check.sh`) 스크립트, systemd 유닛, Caddyfile, Postgres 설정, env 틀                                                                                                                                                                                                                                                                                      |
 | `scripts/package-standalone.sh` | 운영 빌드에 `public/`·`.next/static`·`drizzle/` 를 채워 `dist/tracker.tgz` 로 묶기                                                                                                                                                                                                                                                                                                                                                                     |
 | `scripts/sync-sdk.mjs`          | `pnpm sdk:sync`: tracker-sdk 빌드 → `public/sdk.js` (프로토콜 확인·머리말)                                                                                                                                                                                                                                                                                                                                                                             |
 | `docs/ga4-comparison.md`        | GA4 와 1주 숫자 비교 절차·정의 대조표                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `e2e/`                          | Playwright: 가입 → 승인 → 링크 → 클릭 → 정지, 실제 SDK 로 클릭 → 방문 → 전환 → 방문 분석·메모·CSV·공유(끊으면 404)                                                                                                                                                                                                                                                                                                                                     |
+| `e2e/`                          | Playwright: 가입 → 승인 → 링크 → 클릭 → 정지, 캠페인 수정·보관, 설정 저장(사이트·채널·전환·리포트), 접근 제한, 폰 폭 화면, 실제 SDK 로 클릭 → 방문 → 전환 → 방문 분석·메모·CSV·공유(끊으면 404)                                                                                                                                                                                                                                                        |
 | `.github/workflows/`            | CI(`ci.yml`, 푸시·PR 마다 검사) · 배포(`deploy.yml`, 직접 실행)                                                                                                                                                                                                                                                                                                                                                                                        |
 
 ## 기술 스택
@@ -499,6 +533,6 @@ E2E_DATABASE_URL=postgres://tracker:local@localhost:55432/tracker pnpm test:e2e 
 | 화면   | `@nemo0824/ui` + `@nemo0824/tokens`(프리셋 brand-dark) + Tailwind v4, 차트 `@nemo0824/ui/chart` |
 | 데이터 | Drizzle ORM. 운영 Postgres(postgres.js), 로컬·테스트 PGlite                                     |
 | 로그인 | better-auth (구글 OAuth, 관리자 이메일·비밀번호, httpOnly 쿠키, 시도 횟수 제한)                 |
-| 검사   | vitest, Playwright, ESLint(nemo 토큰 규칙), Prettier                                            |
+| 검사   | vitest(+ React Testing Library·jsdom), Playwright, ESLint(nemo 토큰 규칙), Prettier             |
 
 템플릿에서 온 TanStack Query·ky·Zustand 는 아직 쓰는 곳이 거의 없다. 필요 없으면 정리한다.
