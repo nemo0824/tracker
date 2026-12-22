@@ -59,11 +59,14 @@ export default async function AnalyticsPage({
 
       {install.lastReceivedAt ? null : (
         <Alert color="information">
-          아직 받은 방문이 없습니다.{' '}
-          <Link href="/settings" className="underline">
-            설정
-          </Link>
-          에서 도메인을 저장하고 설치 코드를 사이트에 붙이세요.
+          {/* 한 문단으로 묶는다 — 안 묶으면 알림 상자가 글·링크·글을 세 줄로 쌓는다 */}
+          <p>
+            아직 받은 방문이 없습니다.{' '}
+            <Link href="/settings" className="underline">
+              설정
+            </Link>
+            에서 도메인을 저장하고 설치 코드를 사이트에 붙이세요.
+          </p>
         </Alert>
       )}
 
