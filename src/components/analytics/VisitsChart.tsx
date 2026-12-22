@@ -35,7 +35,10 @@ export function VisitsChart({
         <XAxis dataKey="day" tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
         <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={32} />
         <ChartTooltip content={<ChartTooltipContent />} />
-        <ChartLegend content={<ChartLegendContent />} />
+        {/* 좁은 화면: 이름을 쪼개지 않고(nowrap) 항목 단위로 다음 줄에 넘긴다 */}
+        <ChartLegend
+          content={<ChartLegendContent className="flex-wrap gap-x-4 gap-y-1 whitespace-nowrap" />}
+        />
         <Line
           dataKey="visitors"
           type="monotone"
