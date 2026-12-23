@@ -60,3 +60,6 @@ Thumbs.db
 
 # 배포 묶음(scripts/package-standalone.sh 결과)
 /dist
+
+# AI 도구 작업 폴더 (공개 저장소에 올라가지 않게)
+.omc/

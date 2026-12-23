@@ -18,6 +18,14 @@ const nextConfig: NextConfig = {
   // 공유 화면: 주소에 든 토큰이 목적지 사이트로 Referer 에 실려 새지 않게, 검색엔진에도 안 걸리게
   async headers() {
     return [
+      // 다른 사이트가 우리 화면을 iframe 으로 몰래 겹쳐 클릭을 유도하지 못하게 (클릭재킹 방지)
+      {
+        source: '/:path*',
+        headers: [
+          {key: 'Content-Security-Policy', value: "frame-ancestors 'none'"},
+          {key: 'X-Frame-Options', value: 'DENY'},
+        ],
+      },
       {
         source: '/share/:token*',
         headers: [
