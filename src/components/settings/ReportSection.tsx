@@ -1,10 +1,12 @@
 'use client';
 
 import {useState} from 'react';
+import {useWatch} from 'react-hook-form';
 
 import {Alert, Button, PasswordInput, SegmentedControl, TextInput, toast} from '@nemo0824/ui';
 import {useRouter} from 'next/navigation';
 
+import {ACTION_FAILED, runAction, useActionForm} from '@/components/common/useActionForm';
 import {formatKstDateTime} from '@/lib/format';
 import {
   clearReportSettingAction,
@@ -16,10 +18,23 @@ import {FREQUENCY_LABEL, REPORT_FREQUENCIES} from '@/server/report/period';
 
 import {ChannelGuide} from './ChannelGuide';
 
+import type {ActionResult} from '@/server/actions';
 import type {ReportChannel} from '@/server/report/channels';
 import type {ReportFrequency} from '@/server/report/period';
 
-const failMessage = '처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
+/** 채널마다 쓰는 칸이 다르다. 채널을 오가도 적던 값은 남고, 보낼 때 고른 채널의 값만 보낸다 */
+interface ReportValues {
+  channel: ReportChannel;
+  webhookUrl: string;
+  botToken: string;
+  chatId: string;
+}
+
+function saveReport({channel, webhookUrl, botToken, chatId}: ReportValues) {
+  if (channel === 'slack') return saveReportSettingAction({channel, webhookUrl});
+  if (channel === 'email') return saveReportSettingAction({channel});
+  return saveReportSettingAction({channel, botToken, chatId});
+}
 
 /** 메일 채널을 쓸 수 있는지: 서버에 SMTP 설정이 있고, 이 계정에 받을 수 있는 주소가 있어야 한다 */
 export interface MailOption {
@@ -58,54 +73,49 @@ export function ReportSection({
 }) {
   const mailUsable = mail.available && mail.address !== null;
   const router = useRouter();
-  const [channel, setChannel] = useState<ReportChannel>(report?.channel ?? 'slack');
-  const [webhookUrl, setWebhookUrl] = useState('');
-  const [botToken, setBotToken] = useState('');
-  const [chatId, setChatId] = useState('');
-  const [error, setError] = useState<string>();
-  const [pending, setPending] = useState<'save' | 'test' | 'clear' | 'frequency' | null>(null);
+  const {
+    form,
+    onSubmit,
+    error,
+    pending: saving,
+  } = useActionForm({
+    defaultValues: {
+      channel: report?.channel ?? 'slack',
+      webhookUrl: '',
+      botToken: '',
+      chatId: '',
+    },
+    action: (values: ReportValues) => saveReport(values),
+    onSuccess: ({values, form: savedForm}) => {
+      toast.success('받을 곳을 저장했습니다. 시험 발송으로 확인해 보세요.');
+      // 고른 채널은 두고 비밀 값만 비운다
+      savedForm.reset({channel: values.channel, webhookUrl: '', botToken: '', chatId: ''});
+      router.refresh();
+    },
+    failMessage: ACTION_FAILED,
+  });
+  const channel = useWatch({control: form.control, name: 'channel'});
+  const [running, setRunning] = useState<'test' | 'clear' | 'frequency' | null>(null);
 
+  /** 저장이 아닌 버튼들. 실패 이유는 폼과 같은 자리에 보인다 */
   const run = async (
-    kind: 'save' | 'test' | 'clear' | 'frequency',
-    action: () => Promise<{ok: boolean; error?: string}>,
+    kind: 'test' | 'clear' | 'frequency',
+    action: () => Promise<ActionResult>,
     done: string
   ) => {
-    setPending(kind);
-    setError(undefined);
-    try {
-      const result = await action();
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      toast.success(done);
-      if (kind !== 'test' && kind !== 'frequency') {
-        setWebhookUrl('');
-        setBotToken('');
-        setChatId('');
-        router.refresh();
-      }
-    } catch {
-      setError(failMessage);
-    } finally {
-      setPending(null);
+    setRunning(kind);
+    form.clearErrors('root');
+    const result = await runAction(action, ACTION_FAILED);
+    setRunning(null);
+    if (!result.ok) {
+      form.setError('root', {message: result.error});
+      return;
     }
-  };
-
-  const save = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    void run(
-      'save',
-      () =>
-        saveReportSettingAction(
-          channel === 'slack'
-            ? {channel, webhookUrl}
-            : channel === 'email'
-              ? {channel}
-              : {channel, botToken, chatId}
-        ),
-      '받을 곳을 저장했습니다. 시험 발송으로 확인해 보세요.'
-    );
+    toast.success(done);
+    if (kind === 'clear') {
+      form.reset({channel: form.getValues('channel'), webhookUrl: '', botToken: '', chatId: ''});
+      router.refresh();
+    }
   };
 
   return (
@@ -129,7 +139,7 @@ export function ReportSection({
         <SegmentedControl
           aria-label="보내는 주기"
           value={frequency}
-          disabled={pending === 'frequency'}
+          disabled={running === 'frequency'}
           onChange={(value) => {
             const next = value as ReportFrequency;
             void run(
@@ -146,11 +156,11 @@ export function ReportSection({
         </p>
       </div>
 
-      <form onSubmit={save} className="gap-nemo-4 flex flex-col">
+      <form onSubmit={onSubmit} className="gap-nemo-4 flex flex-col">
         <SegmentedControl
           aria-label="받을 곳"
           value={channel}
-          onChange={(value) => setChannel(value as ReportChannel)}
+          onChange={(value) => form.setValue('channel', value as ReportChannel)}
           data={[
             {label: 'Slack', value: 'slack'},
             {label: '텔레그램', value: 'telegram'},
@@ -171,8 +181,7 @@ export function ReportSection({
             description="https://hooks.slack.com/services/… — 만드는 법은 아래"
             required
             autoComplete="off"
-            value={webhookUrl}
-            onChange={(e) => setWebhookUrl(e.target.value)}
+            {...form.register('webhookUrl')}
           />
         ) : (
           <div className="gap-nemo-3 grid sm:grid-cols-2">
@@ -181,15 +190,13 @@ export function ReportSection({
               description="텔레그램 @BotFather 에서 /newbot 으로 받은 값"
               required
               autoComplete="off"
-              value={botToken}
-              onChange={(e) => setBotToken(e.target.value)}
+              {...form.register('botToken')}
             />
             <TextInput
               label="채팅 ID"
               description="봇을 넣은 대화방 ID (예: -1001234567890) 또는 @채널이름"
               required
-              value={chatId}
-              onChange={(e) => setChatId(e.target.value)}
+              {...form.register('chatId')}
             />
           </div>
         )}
@@ -204,7 +211,7 @@ export function ReportSection({
                 type="button"
                 variant="subtle"
                 color="accent"
-                loading={pending === 'clear'}
+                loading={running === 'clear'}
                 onClick={() => run('clear', clearReportSettingAction, '정기 리포트를 껐습니다.')}
               >
                 끄기
@@ -212,7 +219,7 @@ export function ReportSection({
               <Button
                 type="button"
                 variant="default"
-                loading={pending === 'test'}
+                loading={running === 'test'}
                 onClick={() =>
                   run('test', sendTestReportAction, '시험 발송했습니다. 받은 곳을 확인하세요.')
                 }
@@ -221,7 +228,7 @@ export function ReportSection({
               </Button>
             </>
           ) : null}
-          <Button type="submit" loading={pending === 'save'}>
+          <Button type="submit" loading={saving}>
             {report ? '바꿔서 저장' : '저장'}
           </Button>
         </div>

@@ -1,14 +1,11 @@
 'use client';
 
-import {useState} from 'react';
-
 import {ActionIcon, Button, TextInput, toast} from '@nemo0824/ui';
 import {Trash2Icon} from 'lucide-react';
 import {useRouter} from 'next/navigation';
 
+import {ACTION_FAILED, runAction, useActionForm} from '@/components/common/useActionForm';
 import {addChartNoteAction, removeChartNoteAction} from '@/server/actions';
-
-const failMessage = '처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
 
 /**
  * 그래프 메모: 날짜 + 한 줄 (예: 12/17 "릴스 게시"). 위 차트에 세로 점선으로 보인다.
@@ -27,41 +24,24 @@ export function ChartNotes({
   canEdit: boolean;
 }) {
   const router = useRouter();
-  const [day, setDay] = useState(today);
-  const [text, setText] = useState('');
-  const [error, setError] = useState<string>();
-  const [pending, setPending] = useState(false);
-
-  const add = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setPending(true);
-    setError(undefined);
-    try {
-      const result = await addChartNoteAction({campaignId, day, text});
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      setText('');
+  const {form, onSubmit, error, pending} = useActionForm({
+    defaultValues: {day: today, text: ''},
+    action: (note: {day: string; text: string}) => addChartNoteAction({campaignId, ...note}),
+    onSuccess: ({form: added}) => {
+      // 날짜는 남긴다 (같은 날 메모를 이어서 적기 쉽게)
+      added.setValue('text', '');
       router.refresh();
-    } catch {
-      setError(failMessage);
-    } finally {
-      setPending(false);
-    }
-  };
+    },
+    failMessage: ACTION_FAILED,
+  });
 
   const remove = async (noteId: string) => {
-    try {
-      const result = await removeChartNoteAction({noteId});
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      router.refresh();
-    } catch {
-      toast.error(failMessage);
+    const result = await runAction(() => removeChartNoteAction({noteId}), ACTION_FAILED);
+    if (!result.ok) {
+      toast.error(result.error);
+      return;
     }
+    router.refresh();
   };
 
   return (
@@ -102,7 +82,7 @@ export function ChartNotes({
       )}
       {canEdit ? (
         <form
-          onSubmit={add}
+          onSubmit={onSubmit}
           className="gap-nemo-3 grid items-end sm:grid-cols-[auto_minmax(0,1fr)_auto]"
         >
           <TextInput
@@ -110,16 +90,15 @@ export function ChartNotes({
             type="date"
             required
             max={today}
-            value={day}
-            onChange={(e) => setDay(e.target.value)}
+            defaultValue={today}
+            {...form.register('day')}
           />
           <TextInput
             label="그래프 메모"
             placeholder="릴스 게시"
             required
             maxLength={60}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
+            {...form.register('text')}
           />
           <Button type="submit" variant="light" loading={pending}>
             추가

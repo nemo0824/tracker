@@ -15,8 +15,8 @@ import {and, count, desc, eq, gte, inArray, lte, max, sql, sum} from 'drizzle-or
 
 import {accountLinks, events, visitors, visits} from '@/db/schema';
 
-import {convertedExpr, periodStart, visitSourceLabel} from './analytics';
-import {getConversionEvents} from './funnel';
+import {periodStart, visitSourceLabel} from './analytics';
+import {convertedExpr, getConversionEvents} from './metrics';
 
 import type {Period} from './analytics';
 import type {Db} from '@/db';

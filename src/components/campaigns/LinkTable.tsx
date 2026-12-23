@@ -1,7 +1,5 @@
 'use client';
 
-import {useState} from 'react';
-
 import {
   ActionIcon,
   Badge,
@@ -23,6 +21,7 @@ import {
 } from 'lucide-react';
 import {useRouter} from 'next/navigation';
 
+import {ACTION_FAILED, useActionForm} from '@/components/common/useActionForm';
 import {formatNumber, shortLinkUrl} from '@/lib/format';
 import {setLinkArchivedAction, updateLinkDestinationAction} from '@/server/actions';
 
@@ -48,40 +47,26 @@ export interface LinkRow {
 
 function DestinationForm({link, onDone}: {link: LinkRow; onDone: () => void}) {
   const router = useRouter();
-  const [value, setValue] = useState(link.destinationUrl);
-  const [error, setError] = useState<string>();
-  const [pending, setPending] = useState(false);
-
-  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setPending(true);
-    setError(undefined);
-    try {
-      const result = await updateLinkDestinationAction({linkId: link.id, destination: value});
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
+  const {form, onSubmit, error, pending} = useActionForm({
+    defaultValues: {destination: link.destinationUrl},
+    action: ({destination}: {destination: string}) =>
+      updateLinkDestinationAction({linkId: link.id, destination}),
+    onSuccess: () => {
       toast.success('목적지를 바꿨습니다. 짧은 주소·QR 은 그대로입니다.');
       onDone();
       router.refresh();
-    } catch {
-      setError('저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.');
-    } finally {
-      setPending(false);
-    }
-  };
+    },
+  });
 
   return (
-    <form onSubmit={submit} className="gap-nemo-4 flex flex-col">
+    <form onSubmit={onSubmit} className="gap-nemo-4 flex flex-col">
       <TextInput
         label="목적지 주소"
         type="url"
         required
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
         error={error}
         data-autofocus
+        {...form.register('destination')}
       />
       <div className="gap-nemo-3 flex justify-end">
         <Button type="button" variant="default" onClick={onDone}>
@@ -143,7 +128,7 @@ export function LinkTable({
         }
         router.refresh();
       },
-      onError: () => toast.error('처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'),
+      onError: () => toast.error(ACTION_FAILED),
     });
 
   const columns: ColumnDef<LinkRow>[] = [

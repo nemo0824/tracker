@@ -1,11 +1,12 @@
 'use client';
 
-import {useState} from 'react';
+import {useWatch} from 'react-hook-form';
 
 import {Alert, Button, modals, TextInput, toast} from '@nemo0824/ui';
 import {ArchiveIcon, ArchiveRestoreIcon, PencilIcon, PlusIcon} from 'lucide-react';
 import {useRouter} from 'next/navigation';
 
+import {ACTION_FAILED, useActionForm} from '@/components/common/useActionForm';
 import {
   addCampaignChannelsAction,
   renameCampaignAction,
@@ -13,8 +14,6 @@ import {
 } from '@/server/actions';
 
 import {ChannelPicker, type PresetOption} from './ChannelPicker';
-
-const SAVE_FAILED = '저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
 
 function RenameForm({
   campaignId,
@@ -26,41 +25,26 @@ function RenameForm({
   onDone: () => void;
 }) {
   const router = useRouter();
-  const [name, setName] = useState(initialName);
-  const [error, setError] = useState<string>();
-  const [pending, setPending] = useState(false);
-
-  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setPending(true);
-    setError(undefined);
-    try {
-      const result = await renameCampaignAction({campaignId, name});
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
+  const {form, onSubmit, error, pending} = useActionForm({
+    defaultValues: {name: initialName},
+    action: ({name}: {name: string}) => renameCampaignAction({campaignId, name}),
+    onSuccess: () => {
       toast.success('이름을 바꿨습니다.');
       onDone();
       router.refresh();
-    } catch {
-      setError(SAVE_FAILED);
-    } finally {
-      setPending(false);
-    }
-  };
+    },
+  });
 
   return (
-    <form onSubmit={submit} className="gap-nemo-4 flex flex-col">
+    <form onSubmit={onSubmit} className="gap-nemo-4 flex flex-col">
       <TextInput
         label="캠페인 이름"
         description="화면에 보이는 이름만 바뀝니다. 이미 뿌린 링크의 utm_campaign 값은 그대로라 집계가 갈라지지 않습니다."
         required
         maxLength={100}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
         error={error}
         data-autofocus
+        {...form.register('name')}
       />
       <div className="gap-nemo-3 flex justify-end">
         <Button type="button" variant="default" onClick={onDone}>
@@ -88,40 +72,23 @@ function AddChannelsForm({
   onDone: () => void;
 }) {
   const router = useRouter();
-  const [destination, setDestination] = useState(defaultDestination);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [error, setError] = useState<string>();
-  const [pending, setPending] = useState(false);
-
-  const toggle = (id: string, checked: boolean) =>
-    setSelected((prev) => (checked ? [...prev, id] : prev.filter((x) => x !== id)));
-
-  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setPending(true);
-    setError(undefined);
-    try {
-      const result = await addCampaignChannelsAction({
-        campaignId,
-        presetIds: selected,
-        destination,
-      });
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
+  const {form, onSubmit, error, pending} = useActionForm({
+    defaultValues: {presetIds: [] as string[], destination: defaultDestination},
+    action: (values: {presetIds: string[]; destination: string}) =>
+      addCampaignChannelsAction({campaignId, ...values}),
+    onSuccess: ({result}) => {
       toast.success(`링크 ${result.data.added}개를 추가했습니다.`);
       onDone();
       router.refresh();
-    } catch {
-      setError(SAVE_FAILED);
-    } finally {
-      setPending(false);
-    }
-  };
+    },
+  });
+  const selected = useWatch({control: form.control, name: 'presetIds'});
+
+  const toggle = (id: string, checked: boolean) =>
+    form.setValue('presetIds', checked ? [...selected, id] : selected.filter((x) => x !== id));
 
   return (
-    <form onSubmit={submit} noValidate className="gap-nemo-4 flex flex-col">
+    <form onSubmit={onSubmit} noValidate className="gap-nemo-4 flex flex-col">
       {error ? (
         <Alert color="accent" role="alert">
           {error}
@@ -139,8 +106,7 @@ function AddChannelsForm({
         required
         type="url"
         inputMode="url"
-        value={destination}
-        onChange={(e) => setDestination(e.target.value)}
+        {...form.register('destination')}
       />
       <div className="gap-nemo-3 flex justify-end">
         <Button type="button" variant="default" onClick={onDone}>
@@ -214,7 +180,7 @@ export function CampaignActions({
         toast.success(archived ? '캠페인을 꺼냈습니다.' : '캠페인을 보관했습니다.');
         router.refresh();
       },
-      onError: () => toast.error('처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'),
+      onError: () => toast.error(ACTION_FAILED),
     });
 
   return (

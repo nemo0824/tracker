@@ -2,29 +2,19 @@
 import {and, desc, eq, gte, inArray, isNull, sql} from 'drizzle-orm';
 
 import {campaigns, clicks, links, utmPresets} from '@/db/schema';
+import {DAY_MS, kstDate, lastKstDays} from '@/lib/kst';
 
 import {linkFunnels, sumFunnels} from './funnel';
-import {generateCode, kstDate} from './redirect/clickRules';
+import {botClicks, humanClicks, kstDayOf, uniqueClicks} from './metrics';
+import {generateCode} from './redirect/clickRules';
 import {toCampaignSlug} from './redirect/destination';
 
 import type {Db} from '@/db';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_CODE_ATTEMPTS = 5;
 
-/** 오늘을 포함한 최근 n일의 한국 날짜 (오래된 날부터) */
-export function lastKstDays(now: Date, n: number): string[] {
-  return Array.from({length: n}, (_, i) => kstDate(new Date(now.getTime() - (n - 1 - i) * DAY_MS)));
-}
-
-/** 한국 날짜 문자열 (SQL). 클릭 시각을 한국 시간으로 바꿔 날짜만 */
-const kstDay = sql<string>`to_char(${clicks.occurredAt} at time zone 'Asia/Seoul', 'YYYY-MM-DD')`;
-const humanClicks = sql<number>`count(*) filter (where ${clicks.isBot} = false)`.mapWith(Number);
-const uniqueClicks =
-  sql<number>`count(*) filter (where ${clicks.isBot} = false and ${clicks.isUnique})`.mapWith(
-    Number
-  );
-const botClicks = sql<number>`count(*) filter (where ${clicks.isBot})`.mapWith(Number);
+/** 클릭한 한국 날짜 */
+const kstDay = kstDayOf(clicks.occurredAt);
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type PresetRow = typeof utmPresets.$inferSelect;

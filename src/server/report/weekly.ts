@@ -3,11 +3,12 @@
  * Slack·텔레그램·메일 모두 그대로 보이게 꾸밈 없는 글자만 쓴다 (메일은 첫 줄이 제목).
  * 이름(weekly…)은 VM 타이머·경로(/api/cron/weekly-report)와 맞추려고 그대로 둔다
  */
-import {and, eq, gte, inArray, isNotNull, lt, sql} from 'drizzle-orm';
+import {and, count, eq, gte, isNotNull, lt} from 'drizzle-orm';
 
-import {campaigns, clicks, events, links, shareLinks, sites, user, visits} from '@/db/schema';
+import {campaigns, clicks, links, shareLinks, sites, user, visits} from '@/db/schema';
+import {DAY_MS, kstDayStart} from '@/lib/kst';
 
-import {getConversionEvents} from '../funnel';
+import {countConversions, getConversionEvents, humanClicks} from '../metrics';
 
 import {parseStoredSetting, sendReport} from './channels';
 import {isReportDue, isReportFrequency, periodTitle, reportPeriod} from './period';
@@ -52,45 +53,34 @@ export async function weeklyNumbers(
   frequency: ReportFrequency = 'weekly'
 ): Promise<WeeklyNumbers> {
   const {from, to} = reportPeriod(frequency, now);
-  const start = new Date(`${from}T00:00:00+09:00`);
-  const end = new Date(new Date(`${to}T00:00:00+09:00`).getTime() + 24 * 60 * 60 * 1000);
+  const start = kstDayStart(from);
+  const end = new Date(kstDayStart(to).getTime() + DAY_MS);
 
   const clickRows = await db
-    .select({
-      campaignId: links.campaignId,
-      clicks: sql<number>`count(*) filter (where ${clicks.isBot} = false)`.mapWith(Number),
-    })
+    .select({campaignId: links.campaignId, clicks: humanClicks})
     .from(clicks)
     .innerJoin(links, eq(clicks.linkId, links.id))
     .where(and(eq(links.siteId, siteId), gte(clicks.occurredAt, start), lt(clicks.occurredAt, end)))
     .groupBy(links.campaignId);
 
-  const inRange = and(
-    eq(visits.siteId, siteId),
-    isNotNull(visits.linkId),
-    gte(visits.startedAt, start),
-    lt(visits.startedAt, end)
-  );
+  const names = await getConversionEvents(db, siteId);
   const visitRows = await db
-    .select({campaignId: links.campaignId, visits: sql<number>`count(*)`.mapWith(Number)})
+    .select({
+      campaignId: links.campaignId,
+      visits: count(),
+      conversions: countConversions(names),
+    })
     .from(visits)
     .innerJoin(links, eq(visits.linkId, links.id))
-    .where(inRange)
+    .where(
+      and(
+        eq(visits.siteId, siteId),
+        isNotNull(visits.linkId),
+        gte(visits.startedAt, start),
+        lt(visits.startedAt, end)
+      )
+    )
     .groupBy(links.campaignId);
-
-  const names = await getConversionEvents(db, siteId);
-  const conversionRows = names.length
-    ? await db
-        .select({
-          campaignId: links.campaignId,
-          conversions: sql<number>`count(distinct ${visits.id})`.mapWith(Number),
-        })
-        .from(visits)
-        .innerJoin(links, eq(visits.linkId, links.id))
-        .innerJoin(events, and(eq(events.visitId, visits.id), eq(events.siteId, visits.siteId)))
-        .where(and(inRange, eq(events.type, 'event'), inArray(events.name, names)))
-        .groupBy(links.campaignId)
-    : [];
 
   const campaignRows = await db
     .select({id: campaigns.id, name: campaigns.name})
@@ -108,7 +98,7 @@ export async function weeklyNumbers(
       name: c.name,
       clicks: clickRows.find((r) => r.campaignId === c.id)?.clicks ?? 0,
       visits: visitRows.find((r) => r.campaignId === c.id)?.visits ?? 0,
-      conversions: conversionRows.find((r) => r.campaignId === c.id)?.conversions ?? 0,
+      conversions: visitRows.find((r) => r.campaignId === c.id)?.conversions ?? 0,
     }))
     .filter((c) => c.clicks + c.visits > 0)
     .sort((a, b) => b.clicks - a.clicks || b.visits - a.visits);

@@ -1,13 +1,21 @@
 'use client';
 
-import {useState} from 'react';
+import {useWatch} from 'react-hook-form';
 
 import {Alert, Button, Card, CardContent, Textarea, TextInput, toast} from '@nemo0824/ui';
 import {useRouter} from 'next/navigation';
 
+import {useActionForm} from '@/components/common/useActionForm';
 import {createCampaignAction} from '@/server/actions';
 
 import {ChannelPicker, type PresetOption} from './ChannelPicker';
+
+interface NewCampaignValues {
+  name: string;
+  destination: string;
+  presetIds: string[];
+  note: string;
+}
 
 /** 이름 한 칸 + 목적지 + 채널 체크 → 채널마다 짧은 링크 */
 export function NewCampaignForm({
@@ -18,39 +26,28 @@ export function NewCampaignForm({
   defaultDestination: string;
 }) {
   const router = useRouter();
-  const [name, setName] = useState('');
-  const [destination, setDestination] = useState(defaultDestination);
-  const [note, setNote] = useState('');
-  const [selected, setSelected] = useState<string[]>(presets.map((p) => p.id));
-  const [error, setError] = useState<string>();
-  const [pending, setPending] = useState(false);
+  const {form, onSubmit, error, pending} = useActionForm({
+    defaultValues: {
+      name: '',
+      destination: defaultDestination,
+      presetIds: presets.map((p) => p.id),
+      note: '',
+    },
+    action: (values: NewCampaignValues) => createCampaignAction(values),
+    onSuccess: ({result, values}) => {
+      toast.success(`링크 ${values.presetIds.length}개를 만들었습니다.`);
+      router.push(`/campaigns/${result.data.campaignId}`);
+    },
+  });
+  const selected = useWatch({control: form.control, name: 'presetIds'});
 
   const toggle = (id: string, checked: boolean) =>
-    setSelected((prev) => (checked ? [...prev, id] : prev.filter((x) => x !== id)));
-
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setError(undefined);
-    setPending(true);
-    try {
-      const result = await createCampaignAction({name, destination, presetIds: selected, note});
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      toast.success(`링크 ${selected.length}개를 만들었습니다.`);
-      router.push(`/campaigns/${result.data.campaignId}`);
-    } catch {
-      setError('저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.');
-    } finally {
-      setPending(false);
-    }
-  };
+    form.setValue('presetIds', checked ? [...selected, id] : selected.filter((x) => x !== id));
 
   return (
     <Card className="max-w-2xl">
       <CardContent>
-        <form onSubmit={handleSubmit} noValidate className="gap-nemo-6 flex flex-col">
+        <form onSubmit={onSubmit} noValidate className="gap-nemo-6 flex flex-col">
           {error ? (
             <Alert color="accent" role="alert">
               {error}
@@ -62,8 +59,7 @@ export function NewCampaignForm({
             description="홍보물 이름. utm_campaign 값으로도 쓰입니다. 예: 1편 출석 체크 영상"
             required
             maxLength={100}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
+            {...form.register('name')}
           />
 
           <TextInput
@@ -73,8 +69,8 @@ export function NewCampaignForm({
             type="url"
             inputMode="url"
             placeholder="https://"
-            value={destination}
-            onChange={(e) => setDestination(e.target.value)}
+            defaultValue={defaultDestination}
+            {...form.register('destination')}
           />
 
           <ChannelPicker presets={presets} selected={selected} onToggle={toggle} />
@@ -84,8 +80,7 @@ export function NewCampaignForm({
             maxLength={500}
             autosize
             minRows={2}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
+            {...form.register('note')}
           />
 
           <div className="gap-nemo-3 flex justify-end">

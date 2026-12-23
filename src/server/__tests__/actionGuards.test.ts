@@ -1,12 +1,17 @@
 /**
- * 서버 액션 권한 관문 검사: actions.ts 의 모든 export 액션이 첫머리에서 역할(requireRole) 또는
- * 슈퍼어드민(requireSuperAdmin)을 확인하는지 본다. 새 액션을 관문 없이 추가하면 이 테스트가 깨진다
+ * 서버 액션 권한 관문 검사: actions/ 폴더의 모든 export 액션이 첫머리에서 역할(requireRole) 또는
+ * 슈퍼어드민(requireSuperAdmin)을 확인하는지 본다. 새 액션을 관문 없이 추가하면 이 테스트가 깨진다.
+ * 폴더를 통째로 읽으므로 새 파일을 만들어도 자동으로 검사 대상이 된다
  */
-import {readFileSync} from 'node:fs';
+import {readFileSync, readdirSync} from 'node:fs';
 import path from 'node:path';
 import {describe, expect, it} from 'vitest';
 
-const source = readFileSync(path.resolve(__dirname, '../actions.ts'), 'utf8');
+const actionsDir = path.resolve(__dirname, '../actions');
+const source = readdirSync(actionsDir)
+  .filter((file) => file.endsWith('.ts'))
+  .map((file) => readFileSync(path.join(actionsDir, file), 'utf8'))
+  .join('\n');
 
 /** 액션 이름 → 본문 (다음 export 전까지) */
 function actionBodies(): Map<string, string> {

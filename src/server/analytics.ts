@@ -12,9 +12,9 @@
 import {and, count, desc, eq, gte, isNotNull, sql} from 'drizzle-orm';
 
 import {events, visitors, visits} from '@/db/schema';
+import {kstDayStart, lastKstDays} from '@/lib/kst';
 
-import {lastKstDays} from './campaigns';
-import {getConversionEvents} from './funnel';
+import {convertedExpr, countConversions, getConversionEvents, kstDayOf} from './metrics';
 
 import type {Db} from '@/db';
 import type {SQL} from 'drizzle-orm';
@@ -29,24 +29,13 @@ export function parsePeriod(value: string | undefined): Period {
 
 /** 기간 첫날(한국 시간) 0시 */
 export function periodStart(now: Date, days: number): Date {
-  const first = lastKstDays(now, days)[0]!;
-  return new Date(`${first}T00:00:00+09:00`);
+  return kstDayStart(lastKstDays(now, days)[0]!);
 }
 
 const REALTIME_MS = 5 * 60 * 1000;
 const BREAKDOWN_LIMIT = 10;
 
-const visitDay = sql<string>`to_char(${visits.startedAt} at time zone 'Asia/Seoul', 'YYYY-MM-DD')`;
-
-/** 이 방문에 전환 이벤트가 있었나 (이름 목록이 비면 항상 거짓) */
-export function convertedExpr(names: string[]): SQL {
-  if (!names.length) return sql`false`;
-  const list = sql.join(
-    names.map((n) => sql`${n}`),
-    sql`, `
-  );
-  return sql`exists (select 1 from events ce where ce.visit_id = "visits"."id" and ce.site_id = "visits"."site_id" and ce.type = 'event' and ce.name in (${list}))`;
-}
+const visitDay = kstDayOf(visits.startedAt);
 
 /** 유입(마지막 유입 = 이 방문의 출처): UTM 이 있으면 source / medium, 없으면 이전 사이트(referral), 둘 다 없으면 직접 */
 export const visitSourceLabel = sql<string>`case
@@ -106,6 +95,7 @@ export async function getAnalytics(
   const since = periodStart(now, period);
   const names = await getConversionEvents(db, siteId);
   const converted = convertedExpr(names);
+  const conversions = countConversions(names);
   const inPeriod = and(eq(visits.siteId, siteId), gte(visits.startedAt, since));
 
   const [totals] = await db
@@ -119,7 +109,7 @@ export async function getAnalytics(
       engagedVisits: sql<number>`count(*) filter (where ${visits.engaged} or ${converted})`.mapWith(
         Number
       ),
-      conversions: sql<number>`count(*) filter (where ${converted})`.mapWith(Number),
+      conversions,
       engagementMs: sql<number>`coalesce(sum(${visits.engagementMs}), 0)`.mapWith(Number),
     })
     .from(visits)
@@ -167,7 +157,7 @@ export async function getAnalytics(
         label,
         visitors: sql<number>`count(distinct ${visits.uid})`.mapWith(Number),
         visits: count(),
-        conversions: sql<number>`count(*) filter (where ${converted})`.mapWith(Number),
+        conversions,
       })
       .from(visits);
     const joined = withVisitor
@@ -218,7 +208,7 @@ export async function getAnalytics(
       label: countryLabel,
       visitors: sql<number>`count(distinct ${visits.uid})`.mapWith(Number),
       visits: count(),
-      conversions: sql<number>`count(*) filter (where ${converted})`.mapWith(Number),
+      conversions,
     })
     .from(visits)
     .innerJoin(visitors, and(eq(visitors.siteId, visits.siteId), eq(visitors.uid, visits.uid)))

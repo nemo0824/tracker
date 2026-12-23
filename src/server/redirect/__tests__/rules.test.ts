@@ -1,12 +1,13 @@
 import {describe, expect, it} from 'vitest';
 
+import {kstDate} from '@/lib/kst';
+
 import {
   CODE_PATTERN,
   clientIp,
   countryFromHeaders,
   generateCode,
   isUniqueClick,
-  kstDate,
   UNIQUE_CLICK_WINDOW_MS,
   visitorHash,
 } from '../clickRules';

@@ -7,7 +7,7 @@
  *   — "매주 월요일" 을 고른 사람이 수요일에 저장했다고 목요일에 받지 않게.
  *   서버가 꺼져 그날을 놓쳤으면(이미 보낸 적 있는 사이트) 다음 실행에서 따라잡는다.
  */
-import {kstDate} from '../redirect/clickRules';
+import {DAY_MS, kstDate} from '@/lib/kst';
 
 export const REPORT_FREQUENCIES = ['daily', 'weekly', 'monthly'] as const;
 export type ReportFrequency = (typeof REPORT_FREQUENCIES)[number];
@@ -17,8 +17,6 @@ export const FREQUENCY_LABEL: Record<ReportFrequency, string> = {
   weekly: '매주 월요일',
   monthly: '매월 1일',
 };
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** 'YYYY-MM-DD' 에 n일을 더한 날짜 (달력 계산만, 시간대와 무관) */
 function addDays(day: string, n: number): string {

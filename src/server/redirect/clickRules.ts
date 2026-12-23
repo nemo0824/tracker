@@ -1,6 +1,8 @@
 /** 클릭 판정 규칙: 고유 클릭 10분, 방문자 해시, 짧은 링크 코드 */
 import {createHash, randomInt} from 'node:crypto';
 
+import {kstDate} from '@/lib/kst';
+
 /** 같은 기기가 같은 링크를 이 시간 안에 다시 누르면 고유 클릭으로 세지 않는다 (방문 10분 규칙과 통일) */
 export const UNIQUE_CLICK_WINDOW_MS = 10 * 60 * 1000;
 
@@ -8,13 +10,6 @@ export const UNIQUE_CLICK_WINDOW_MS = 10 * 60 * 1000;
 export function isUniqueClick(previousClickAt: Date | null, now: Date): boolean {
   if (!previousClickAt) return true;
   return now.getTime() - previousClickAt.getTime() > UNIQUE_CLICK_WINDOW_MS;
-}
-
-const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
-
-/** 한국 시간 기준 날짜 (YYYY-MM-DD) */
-export function kstDate(now: Date): string {
-  return new Date(now.getTime() + KST_OFFSET_MS).toISOString().slice(0, 10);
 }
 
 /**
